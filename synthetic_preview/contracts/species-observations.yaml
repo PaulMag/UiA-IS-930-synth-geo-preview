@@ -1,0 +1,62 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: species-observations
+name: Species Observations
+description: "Citizen-science bird observations in southern Norway, with the administrative districts they fall in."
+schema:
+  - name: districts
+    physicalName: admin_districts
+    description: "Administrative districts (multipolygons) in UTM zone 32N."
+    properties:
+      - name: district_code
+        logicalType: string
+        primaryKey: true
+        required: true
+      - name: district_name
+        logicalType: string
+        required: true
+      - name: area
+        logicalType: geometry
+        required: true
+        logicalTypeOptions:
+          subType: MultiPolygon
+          crs: EPSG:25832
+          dimensions: 2
+  - name: observations
+    physicalName: bird_observations
+    description: "Individual bird sightings reported by volunteers."
+    properties:
+      - name: observation_id
+        logicalType: string
+        primaryKey: true
+        required: true
+      - name: species
+        logicalType: string
+        required: true
+      - name: count
+        logicalType: integer
+        required: true
+      - name: observed_on
+        logicalType: date
+        required: true
+      - name: district_name
+        logicalType: string
+        description: "Name of the district the sighting falls in."
+      - name: location
+        logicalType: geometry
+        required: true
+        logicalTypeOptions:
+          subType: Point
+          crs: EPSG:25832
+          dimensions: 2
+  - name: species
+    physicalName: species_lookup
+    description: "Lookup table of species names (no geometry)."
+    properties:
+      - name: species_code
+        logicalType: string
+        primaryKey: true
+        required: true
+      - name: common_name
+        logicalType: string
+        required: true

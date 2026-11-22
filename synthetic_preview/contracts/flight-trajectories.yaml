@@ -1,0 +1,22 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: flight-trajectories
+name: Flight Trajectories
+schema:
+  - name: flights
+    physicalName: flight_trajectories
+    properties:
+      - name: flight_id
+        logicalType: string
+        primaryKey: true
+        required: true
+      - name: trajectory
+        logicalType: geography
+        required: true
+        description: "Full 3D flight path (longitude, latitude, altitude in metres)."
+        logicalTypeOptions:
+          subType: LineString
+          crs: EPSG:4326
+          dimensions: 3
+          algorithm: vincenty
+          encoding: wkb

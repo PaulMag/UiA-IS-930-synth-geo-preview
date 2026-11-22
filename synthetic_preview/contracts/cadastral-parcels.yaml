@@ -1,0 +1,32 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cadastral-parcels
+name: Cadastral Parcels
+schema:
+  - name: parcels
+    physicalName: cadastral_parcels
+    description: "Land parcel boundaries in the Dutch national projection."
+    properties:
+      - name: parcel_id
+        logicalType: string
+        primaryKey: true
+        required: true
+      - name: municipality
+        logicalType: string
+        required: true
+      - name: boundary
+        logicalType: geometry
+        required: true
+        description: "Parcel boundary polygon in the Dutch RD New projection."
+        logicalTypeOptions:
+          subType: Polygon
+          crs: EPSG:28992
+          dimensions: 2
+          encoding: wkb
+      - name: centroid
+        logicalType: geometry
+        logicalTypeOptions:
+          subType: Point
+          crs: EPSG:28992
+          dimensions: 2
+          encoding: wkt
