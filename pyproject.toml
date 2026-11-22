@@ -1,0 +1,25 @@
+[project]
+name = "prosjektoppgave"
+version = "0.1.0"
+description = "Synthetic geodata previews generated from ODCS data contracts"
+readme = "README.md"
+authors = [
+    { name = "Paul Magnus Sørensen-Clark", email = "paulmag91@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pyogrio>=0.13.0",
+    "pyproj>=3.8.0",
+    "pyyaml>=6.0.4",
+    "shapely>=2.2.0",
+]
+
+[project.scripts]
+synth-preview = "prosjektoppgave.synth_preview:main"
+render-preview = "prosjektoppgave.render:main"
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"

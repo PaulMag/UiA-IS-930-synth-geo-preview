@@ -1,8 +1,6 @@
-"""Render all geometry layers of a GeoPackage to a small PNG preview (default 400x400 px).
+"""Render all geometry layers of a GeoPackage (or any OGR vector file) to a small PNG preview (default 400x400 px).
 
-Requires GDAL (osgeo) and matplotlib, e.g. the Python bundled with QGIS/OSGeo4W:
-
-    cmd /c "call %LOCALAPPDATA%\\Programs\\OSGeo4W\\bin\\o4w_env.bat && python render_gpkg_preview.py data.gpkg"
+    uv run render-preview data.gpkg [-o out.png] [--legend] [--label "Synthetic preview"]
 """
 import argparse
 import math
@@ -13,12 +11,13 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
+import pyogrio
+import shapely
 from matplotlib.collections import LineCollection, PatchCollection
 from matplotlib.patches import PathPatch
 from matplotlib.path import Path
-from osgeo import gdal, ogr, osr
-
-gdal.UseExceptions()
+from pyproj import CRS, Transformer
 
 COLORS = ["#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b", "#e377c2", "#17becf"]
 DRAW_ORDER = {"polygon": 0, "line": 1, "point": 2}
@@ -26,26 +25,20 @@ DRAW_ORDER = {"polygon": 0, "line": 1, "point": 2}
 
 def flatten(geom):
     """Yield simple 2D parts as ('point'|'line'|'polygon', data)."""
-    if geom is None or geom.IsEmpty():
+    if geom is None or geom.is_empty:
         return
-    if geom.HasCurveGeometry():
-        geom = geom.GetLinearGeometry()
-    gtype = ogr.GT_Flatten(geom.GetGeometryType())
-    if gtype == ogr.wkbPoint:
-        yield "point", (geom.GetX(), geom.GetY())
-    elif gtype == ogr.wkbLineString:
-        yield "line", [(x, y) for x, y, *_ in geom.GetPoints()]
-    elif gtype == ogr.wkbPolygon:
-        rings = []
-        for i in range(geom.GetGeometryCount()):
-            pts = geom.GetGeometryRef(i).GetPoints() or []
-            if pts:
-                rings.append([(x, y) for x, y, *_ in pts])
+    kind = geom.geom_type
+    if kind == "Point":
+        yield "point", (geom.x, geom.y)
+    elif kind in ("LineString", "LinearRing"):
+        yield "line", [tuple(c[:2]) for c in geom.coords]
+    elif kind == "Polygon":
+        rings = [[tuple(c[:2]) for c in r.coords] for r in [geom.exterior, *geom.interiors] if not r.is_empty]
         if rings:
             yield "polygon", rings
-    else:  # Multi*, GeometryCollection, PolyhedralSurface, TIN
-        for i in range(geom.GetGeometryCount()):
-            yield from flatten(geom.GetGeometryRef(i))
+    else:  # Multi*, GeometryCollection
+        for part in geom.geoms:
+            yield from flatten(part)
 
 
 def polygon_path(rings):
@@ -56,42 +49,50 @@ def polygon_path(rings):
     return Path(verts, codes)
 
 
+def transform_geom(geom, transformer):
+    """Apply a pyproj transformer (always_xy) to a shapely geometry, keeping Z if present."""
+    def fn(coords):
+        return np.column_stack(transformer.transform(*coords.T))
+    return shapely.transform(geom, fn, include_z=shapely.has_z(geom))
+
+
+def spatial_layers(path):
+    return [str(name) for name, gtype in pyogrio.list_layers(path) if gtype is not None]
+
+
+def layer_crs(path, layer):
+    crs = pyogrio.read_info(path, layer=layer).get("crs")
+    return CRS.from_user_input(crs) if crs else None
+
+
 def read_layers(path, only=None):
-    ds = ogr.Open(path)
-    target_srs, layers = None, []
-    for i in range(ds.GetLayerCount()):
-        lyr = ds.GetLayerByIndex(i)
-        if lyr.GetGeomType() == ogr.wkbNone or (only and lyr.GetName() not in only):
+    target, layers = None, []
+    for name in spatial_layers(path):
+        if only and name not in only:
             continue
-        srs = lyr.GetSpatialRef()
-        if srs is not None:
-            srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
-        if target_srs is None:
-            target_srs = srs
-        transform = None
-        if srs is not None and target_srs is not None and not srs.IsSame(target_srs):
-            transform = osr.CoordinateTransformation(srs, target_srs)
+        crs = layer_crs(path, name)
+        target = target or crs
+        transformer = None
+        if crs is not None and target is not None and crs != target:
+            transformer = Transformer.from_crs(crs, target, always_xy=True)
+        _, _, wkb, _ = pyogrio.raw.read(path, layer=name, read_geometry=True)
         parts = {"point": [], "line": [], "polygon": []}
-        for feat in lyr:
-            geom = feat.GetGeometryRef()
+        for geom in shapely.from_wkb(wkb):
             if geom is None:
                 continue
-            if transform is not None:
-                geom = geom.Clone()
-                geom.Transform(transform)
+            if transformer is not None:
+                geom = transform_geom(geom, transformer)
             for kind, data in flatten(geom):
                 parts[kind].append(data)
-        layers.append((lyr.GetName(), parts))
+        layers.append((name, parts))
     return layers
 
 
 def is_geographic(path):
     """True if the first geometry layer uses a lon/lat CRS."""
-    ds = ogr.Open(path)
-    for lyr in ds:
-        if lyr.GetGeomType() != ogr.wkbNone:
-            srs = lyr.GetSpatialRef()
-            return bool(srs and srs.IsGeographic())
+    for name in spatial_layers(path):
+        crs = layer_crs(path, name)
+        return bool(crs and crs.is_geographic)
     return False
 
 

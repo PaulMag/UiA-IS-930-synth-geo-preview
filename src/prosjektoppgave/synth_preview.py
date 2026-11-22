@@ -1,7 +1,6 @@
-#!/usr/bin/env python
 """Synthetic data preview for an ODCS data contract (prototype).
 
-    python synth_preview.py --contract contracts/x.yaml --spec specs/x.scene.yaml [--out out]
+    uv run synth-preview --contract contracts/x.yaml --spec specs/x.scene.yaml [--out out]
 
 The AI reads the data contract and writes a small *scene spec* (YAML). This toolkit turns the spec into a
 deterministic, validated preview:
@@ -11,11 +10,9 @@ deterministic, validated preview:
     <out>/web/<id>_preview__*.geojson  WGS84 lon/lat copy of each layer (RFC 7946) for web maps
     <out>/<id>_preview.report.json     validation results
 
-Needs GDAL (osgeo), PyYAML and matplotlib, e.g. the Python bundled with QGIS/OSGeo4W:
-    cmd /c "call %LOCALAPPDATA%\\Programs\\OSGeo4W\\bin\\o4w_env.bat && python synth_preview.py ..."
-
-Spec format: see specs/*.scene.yaml.  Generators work in a local metric frame centred on scene.center
-(azimuthal-equidistant, x = east, y = north, metres) and are projected into each column's CRS from the contract.
+Spec format: see synthetic_preview/specs/*.scene.yaml. Generators work in a local metric frame centred on
+scene.center (azimuthal-equidistant, x = east, y = north, metres) and are projected into each column's CRS from the
+contract.
 """
 import argparse
 import datetime as dt
@@ -27,27 +24,27 @@ import random
 import string
 import sys
 
+import numpy as np
+import pyogrio
+import shapely
 import yaml
-from osgeo import gdal, ogr, osr
+from pyproj import CRS, Transformer
 
-gdal.UseExceptions()
-gdal.SetConfigOption("GDAL_PAM_ENABLED", "NO")   # keep metadata inside the .gpkg, never in .aux.xml side files
-ogr.UseExceptions()
-osr.UseExceptions()
+from . import render as rgp
 
-VERSION = "0.1"
+pyogrio.set_gdal_config_options({"GDAL_PAM_ENABLED": "NO"})   # keep metadata inside the .gpkg, never in .aux.xml
+
+VERSION = "0.2"
 MIN_RECORDS, MAX_RECORDS = 10, 100
 
-SUBTYPES = {
-    "point": ogr.wkbPoint, "linestring": ogr.wkbLineString, "polygon": ogr.wkbPolygon,
-    "multipoint": ogr.wkbMultiPoint, "multilinestring": ogr.wkbMultiLineString,
-    "multipolygon": ogr.wkbMultiPolygon, "geometrycollection": ogr.wkbGeometryCollection,
-}
-PROMOTE = {ogr.wkbPoint: ogr.wkbMultiPoint, ogr.wkbLineString: ogr.wkbMultiLineString,
-           ogr.wkbPolygon: ogr.wkbMultiPolygon}
-FIELD_TYPES = {"string": ogr.OFTString, "integer": ogr.OFTInteger64, "number": ogr.OFTReal,
-               "decimal": ogr.OFTReal, "float": ogr.OFTReal, "double": ogr.OFTReal,
-               "date": ogr.OFTDate, "timestamp": ogr.OFTDateTime, "boolean": ogr.OFTInteger}
+SUBTYPES = {n.lower(): n for n in ("Point", "LineString", "Polygon", "MultiPoint", "MultiLineString",
+                                   "MultiPolygon", "GeometryCollection")}
+PROMOTE = {"Point": shapely.MultiPoint, "LineString": shapely.MultiLineString, "Polygon": shapely.MultiPolygon}
+FIELD_DTYPES = {"string": object, "integer": np.int64, "number": np.float64, "decimal": np.float64,
+                "float": np.float64, "double": np.float64, "date": "datetime64[D]", "timestamp": "datetime64[s]",
+                "boolean": bool}
+NULL_FILL = {object: None, np.int64: 0, np.float64: 0.0, "datetime64[D]": "1970-01-01",
+             "datetime64[s]": "1970-01-01T00:00:00", bool: False}
 
 
 class SpecError(Exception):
@@ -70,8 +67,10 @@ def geo_opts(prop):
     sub = o.get("subType")
     if not sub or sub.lower() not in SUBTYPES:
         raise SpecError(f"'{prop['name']}': unsupported or missing subType {sub!r}")
-    return {"wkb": SUBTYPES[sub.lower()], "subtype": sub, "crs": o.get("crs", "EPSG:4326"),
-            "dims": int(o.get("dimensions", 2)), "geography": prop["logicalType"] == "geography",
+    dims = int(o.get("dimensions", 2))
+    name = SUBTYPES[sub.lower()]
+    return {"type": name, "gpkg_type": name + (" Z" if dims == 3 else ""), "subtype": sub,
+            "crs": o.get("crs", "EPSG:4326"), "dims": dims, "geography": prop["logicalType"] == "geography",
             "required": bool(prop.get("required"))}
 
 
@@ -85,13 +84,6 @@ def parse_contract(contract):
     return tables
 
 
-def make_srs(code):
-    s = osr.SpatialReference()
-    s.SetFromUserInput(code)
-    s.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
-    return s
-
-
 # ----------------------------------------------------------------------------- scene / geometry helpers
 
 class Scene:
@@ -100,55 +92,47 @@ class Scene:
         self.extent = float(d["extent_m"])
         self.half = self.extent / 2
         self.max_segment_m = float(d.get("geography_max_segment_m", 1000))
-        self.wgs84 = make_srs("EPSG:4326")
-        self.aeqd = osr.SpatialReference()
-        self.aeqd.ImportFromProj4(f"+proj=aeqd +lat_0={self.lat} +lon_0={self.lon} +x_0=0 +y_0=0 "
-                                  "+datum=WGS84 +units=m +no_defs")
-        self.aeqd.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        self.aeqd = CRS.from_proj4(f"+proj=aeqd +lat_0={self.lat} +lon_0={self.lon} +x_0=0 +y_0=0 "
+                                   "+datum=WGS84 +units=m +no_defs")
         self._cts = {}
 
+    def _ct(self, src, dst):
+        key = (str(src), str(dst))
+        if key not in self._cts:
+            self._cts[key] = Transformer.from_crs(src, dst, always_xy=True)
+        return self._cts[key]
+
     def ct_to(self, code):
-        if ("to", code) not in self._cts:
-            self._cts[("to", code)] = osr.CoordinateTransformation(self.aeqd, make_srs(code))
-        return self._cts[("to", code)]
+        return self._ct(self.aeqd, code)
 
     def ct_from(self, code):
-        if ("from", code) not in self._cts:
-            self._cts[("from", code)] = osr.CoordinateTransformation(make_srs(code), self.aeqd)
-        return self._cts[("from", code)]
+        return self._ct(code, self.aeqd)
 
     def to_local(self, lon, lat):
-        x, y, _ = osr.CoordinateTransformation(self.wgs84, self.aeqd).TransformPoint(lon, lat)
-        return x, y
+        return self.ct_from("EPSG:4326").transform(lon, lat)
 
 
 def poly(quad):
-    ring = ogr.Geometry(ogr.wkbLinearRing)
-    for x, y in list(quad) + [quad[0]]:
-        ring.AddPoint_2D(x, y)
-    g = ogr.Geometry(ogr.wkbPolygon)
-    g.AddGeometry(ring)
-    return g
+    return shapely.Polygon(quad)
 
 
 def point(x, y):
-    g = ogr.Geometry(ogr.wkbPoint)
-    g.AddPoint_2D(x, y)
-    return g
+    return shapely.Point(x, y)
 
 
 def iter_paths(g):
-    t = ogr.GT_Flatten(g.GetGeometryType())
-    if t == ogr.wkbPoint:
-        yield [g.GetPoint() if g.Is3D() else g.GetPoint_2D()]
-    elif t == ogr.wkbLineString:
-        yield g.GetPoints()
-    elif t == ogr.wkbPolygon:
-        for i in range(g.GetGeometryCount()):
-            yield g.GetGeometryRef(i).GetPoints()
+    t = g.geom_type
+    if t == "Point":
+        yield list(g.coords)
+    elif t in ("LineString", "LinearRing"):
+        yield list(g.coords)
+    elif t == "Polygon":
+        yield list(g.exterior.coords)
+        for ring in g.interiors:
+            yield list(ring.coords)
     else:
-        for i in range(g.GetGeometryCount()):
-            yield from iter_paths(g.GetGeometryRef(i))
+        for part in g.geoms:
+            yield from iter_paths(part)
 
 
 def split_quad(quad, n, rng, jitter_m, axis):
@@ -303,10 +287,7 @@ def gen_flight_tracks(c):
         return pts
 
     def line(pts):
-        g = ogr.Geometry(ogr.wkbLineString25D)
-        for x, y, z in pts:
-            g.AddPoint(x, y, z)
-        return g
+        return shapely.LineString([(x, y, z) for x, y, z in pts])
 
     ents = []
     for f in p.get("departures", []):
@@ -342,47 +323,37 @@ GENERATORS = {"block_subdivision": gen_block_subdivision, "partition_areas": gen
 
 def _first_point(g, last=False):
     paths = list(iter_paths(g))
-    pt = (paths[-1][-1] if last else paths[0][0])
-    out = ogr.Geometry(ogr.wkbPoint)
-    if len(pt) == 3:
-        out.AddPoint(*pt)
-    else:
-        out.AddPoint_2D(*pt)
-    return out
+    return shapely.Point(paths[-1][-1] if last else paths[0][0])
 
 
 DERIVES = {
-    "centroid": (lambda g: g.Centroid(), ogr.wkbPoint),
-    "point_on_surface": (lambda g: g.PointOnSurface(), ogr.wkbPoint),
-    "start_point": (lambda g: _first_point(g), ogr.wkbPoint),
-    "end_point": (lambda g: _first_point(g, last=True), ogr.wkbPoint),
+    "centroid": (shapely.centroid, "Point"),
+    "point_on_surface": (shapely.point_on_surface, "Point"),
+    "start_point": (lambda g: _first_point(g), "Point"),
+    "end_point": (lambda g: _first_point(g, last=True), "Point"),
 }
 
 
 def fit_dims(g, dims):
     if dims == 2:
-        g.FlattenTo2D()
-    elif not g.Is3D():
-        g.Set3D(True)
-    return g
+        return shapely.force_2d(g)
+    return g if g.has_z else shapely.force_3d(g)
 
 
 def promote(g, want):
-    have = ogr.GT_Flatten(g.GetGeometryType())
+    have = g.geom_type
     if have == want:
         return g
-    if PROMOTE.get(have) == want:
-        m = ogr.Geometry(want)
-        m.AddGeometry(g)
-        return m
-    raise SpecError(f"generated {ogr.GeometryTypeToName(have)} cannot be used as {ogr.GeometryTypeToName(want)}")
+    if PROMOTE.get(have) and PROMOTE[have].__name__ == want:
+        return PROMOTE[have]([g])
+    raise SpecError(f"generated {have} cannot be used as {want}")
 
 
 def make_geom(local_g, opts, scene):
-    g = promote(local_g.Clone(), opts["wkb"])
+    g = promote(local_g, opts["type"])
     if opts["geography"]:
-        g.Segmentize(scene.max_segment_m * 1.001)
-    g.Transform(scene.ct_to(opts["crs"]))
+        g = shapely.segmentize(g, scene.max_segment_m * 1.001)
+    g = rgp.transform_geom(g, scene.ct_to(opts["crs"]))
     return fit_dims(g, opts["dims"])
 
 
@@ -432,13 +403,20 @@ def attr_value(rule, env):
     if t == "lookup_within":
         pt = env["geoms"][rule["of"]]
         for rec in env["built"][rule["table"]]["records"]:
-            if rec["geoms"][rule["geometry"]].Contains(pt):
+            if rec["geoms"][rule["geometry"]].contains(pt):
                 return rec["values"][rule["field"]]
         return None
     raise SpecError(f"unknown attribute type {t!r}")
 
 
 # ----------------------------------------------------------------------------- spec validation against contract
+
+def crs_area_of_use(code):
+    try:
+        return CRS.from_user_input(code).area_of_use
+    except Exception as e:
+        raise SpecError(f"unknown CRS {code!r}: {e}") from e
+
 
 def check_spec(spec, contract, tables):
     errs, warns = [], []
@@ -466,6 +444,7 @@ def check_spec(spec, contract, tables):
                 continue
             try:
                 opts = geo_opts(p)
+                area = crs_area_of_use(opts["crs"])
             except SpecError as e:
                 errs.append(f"{tname}.{e}")
                 continue
@@ -476,16 +455,16 @@ def check_spec(spec, contract, tables):
                     errs.append(f"{tname}.{n}: unknown derive {r['derive']!r} (have {sorted(DERIVES)})")
                 elif src not in geo or src == n or "derive" in (rules.get(src) or {}):
                     errs.append(f"{tname}.{n}: 'of' must name another entity-sourced geometry property")
-                elif DERIVES[r["derive"]][1] != opts["wkb"]:
+                elif DERIVES[r["derive"]][1] != opts["type"]:
                     errs.append(f"{tname}.{n}: derive {r['derive']} yields Point but subType is {opts['subtype']}")
                 elif r["derive"] in ("start_point", "end_point") and "line" not in geo[src].get(
                         "logicalTypeOptions", {}).get("subType", "").lower():
                     errs.append(f"{tname}.{n}: {r['derive']} needs a line geometry as 'of'")
             elif r.get("from") != "entity":
                 errs.append(f"{tname}.{n}: rule needs 'from: entity' or 'derive'")
-            area = make_srs(opts["crs"]).GetAreaOfUse()
-            if area and not (area.west_lon_degree <= sc.get("center", {}).get("lon", 0) <= area.east_lon_degree
-                             and area.south_lat_degree <= sc.get("center", {}).get("lat", 0) <= area.north_lat_degree):
+            center = sc.get("center") or {}
+            if area and not (area.west <= center.get("lon", 0) <= area.east
+                             and area.south <= center.get("lat", 0) <= area.north):
                 warns.append(f"{tname}.{n}: scene.center is outside the area of use of {opts['crs']}")
         errs += [f"{tname}.{n}: not a geometry property in the contract" for n in rules if n not in geo]
         attrs = ts.get("attributes") or {}
@@ -546,48 +525,51 @@ def layer_name(T, prop=None):
     return f"{T['layer']}__{prop}" if prop else T["layer"]
 
 
+def field_columns(T, recs):
+    """Non-geometry properties as (names, numpy arrays, null masks) typed after the contract's logicalType."""
+    names, arrays, masks = [], [], []
+    for n, p in T["props"].items():
+        if is_geo(p):
+            continue
+        dtype = FIELD_DTYPES.get(p.get("logicalType"), object)
+        vals = [rec["values"][n] for rec in recs]
+        mask = np.array([v is None for v in vals], dtype=bool)
+        if dtype is object:
+            vals = [None if v is None else str(v) for v in vals]
+        else:
+            vals = [NULL_FILL[dtype] if v is None else v for v in vals]
+        names.append(n)
+        arrays.append(np.array(vals, dtype=dtype))
+        masks.append(mask)
+    return names, arrays, masks
+
+
 def write_gpkg(path, contract, spec, tables, built, spec_hash):
     if os.path.exists(path):
         os.remove(path)
-    ds = ogr.GetDriverByName("GPKG").CreateDataSource(path)
     note = "Synthetic preview data - generated from the data contract, not real data."
     meta = {"SYNTHETIC": "YES", "CONTRACT_ID": str(contract.get("id")), "SPEC_SHA256": spec_hash,
-            "GENERATOR": f"synth_preview.py {VERSION}"}
+            "GENERATOR": f"synth-preview {VERSION}"}
     for tname in spec["tables"]:
         T, recs = tables[tname], built[tname]["records"]
+        names, arrays, masks = field_columns(T, recs)
         geo = [n for n, p in T["props"].items() if is_geo(p)]
-        targets = [(layer_name(T, g), g) for g in geo] or [(layer_name(T), None)]
-        for lname, g in targets:
+        for g in geo or [None]:
+            common = dict(fields=names, field_data=arrays, field_mask=masks, layer=layer_name(T, g), driver="GPKG",
+                          layer_metadata=meta, promote_to_multi=False)
             if g:
                 o = geo_opts(T["props"][g])
-                gtype = ogr.GT_SetZ(o["wkb"]) if o["dims"] == 3 else o["wkb"]
-                lyr = ds.CreateLayer(lname, make_srs(o["crs"]), gtype, options=[
-                    "FID=fid", "GEOMETRY_NAME=geom", f"GEOMETRY_NULLABLE={'NO' if o['required'] else 'YES'}",
-                    f"DESCRIPTION={note} {T['props'][g].get('description', '')}".strip()])
+                wkb = shapely.to_wkb([rec["geoms"][g] for rec in recs], output_dimension=o["dims"])
+                pyogrio.raw.write(path, wkb, geometry_type=o["gpkg_type"], crs=o["crs"], layer_options={
+                    "FID": "fid", "GEOMETRY_NAME": "geom", "GEOMETRY_NULLABLE": "NO" if o["required"] else "YES",
+                    "DESCRIPTION": f"{note} {T['props'][g].get('description', '')}".strip()}, **common)
             else:
-                lyr = ds.CreateLayer(lname, None, ogr.wkbNone, options=["FID=fid", f"DESCRIPTION={note} {T['description']}"])
-            for k, v in meta.items():
-                lyr.SetMetadataItem(k, v)
-            for n, p in T["props"].items():
-                if is_geo(p):
-                    continue
-                fd = ogr.FieldDefn(n, FIELD_TYPES.get(p.get("logicalType"), ogr.OFTString))
-                if p.get("logicalType") == "boolean":
-                    fd.SetSubType(ogr.OFSTBoolean)
-                fd.SetNullable(not p.get("required"))
-                fd.SetUnique(bool(p.get("primaryKey")))
-                lyr.CreateField(fd)
-            ds.StartTransaction()
-            for rec in recs:
-                f = ogr.Feature(lyr.GetLayerDefn())
-                for n, v in rec["values"].items():
-                    if v is not None:
-                        f.SetField(n, v)
-                if g:
-                    f.SetGeometry(rec["geoms"][g])
-                lyr.CreateFeature(f)
-            ds.CommitTransaction()
-    ds = None
+                pyogrio.raw.write(path, None, geometry_type=None, crs=None, layer_options={
+                    "FID": "fid", "DESCRIPTION": f"{note} {T['description']}".strip()}, **common)
+
+
+def spatial_layer_names(path):
+    return rgp.spatial_layers(path)
 
 
 def export_web(gpkg, outdir, stem, layers):
@@ -597,29 +579,41 @@ def export_web(gpkg, outdir, stem, layers):
         dst = os.path.join(outdir, f"{stem}__{name}.geojson")
         if os.path.exists(dst):
             os.remove(dst)
-        gdal.VectorTranslate(dst, gpkg, format="GeoJSON", layers=[name], dstSRS="EPSG:4326",
-                             layerCreationOptions=["RFC7946=YES", "COORDINATE_PRECISION=6"])
+        meta, _, wkb, data = pyogrio.raw.read(gpkg, layer=name)
+        ct = Transformer.from_crs(meta["crs"], "EPSG:4326", always_xy=True)
+        geoms = [rgp.transform_geom(g, ct) for g in shapely.from_wkb(wkb)]
+        pyogrio.raw.write(dst, shapely.to_wkb(geoms), data, meta["fields"], driver="GeoJSON",
+                          geometry_type=meta["geometry_type"], crs="EPSG:4326", promote_to_multi=False,
+                          layer_options={"RFC7946": "YES", "COORDINATE_PRECISION": "6"})
         files.append(dst)
     return files
 
 
 # ----------------------------------------------------------------------------- verification (reads the file back)
 
-def seg_len(a, b, srs):
-    if srs.IsGeographic():
-        ln = ogr.Geometry(ogr.wkbLineString)
-        ln.AssignSpatialReference(srs)
-        ln.AddPoint_2D(a[0], a[1])
-        ln.AddPoint_2D(b[0], b[1])
-        return ln.GeodesicLength()
+def is_null(v):
+    """pyogrio reads nulls back as None (strings), NaN (numbers) or NaT (dates)."""
+    if v is None:
+        return True
+    if isinstance(v, (float, np.floating)):
+        return math.isnan(v)
+    if isinstance(v, np.datetime64):
+        return bool(np.isnat(v))
+    return False
+
+
+def seg_len(a, b, crs):
+    if crs.is_geographic:
+        return crs.get_geod().line_length([a[0], b[0]], [a[1], b[1]])
     return math.hypot(b[0] - a[0], b[1] - a[1])
 
 
 def verify(path, contract, spec, tables, scene):
     res = []
     ok = lambda cond, msg: res.append(("PASS" if cond else "FAIL", msg))
-    ds = ogr.Open(path)
-    ok(all(ds.GetLayer(i).GetMetadataItem("SYNTHETIC") == "YES" for i in range(ds.GetLayerCount())),
+    present = [str(n) for n, _ in pyogrio.list_layers(path)]
+    infos = {n: pyogrio.read_info(path, layer=n) for n in present}
+    ok(all((i.get("layer_metadata") or {}).get("SYNTHETIC") == "YES" for i in infos.values()),
        "every layer is marked SYNTHETIC=YES in the file's own metadata")
     expect_layers = 0
     for tname in spec["tables"]:
@@ -627,56 +621,52 @@ def verify(path, contract, spec, tables, scene):
         geo = {n: geo_opts(p) for n, p in T["props"].items() if is_geo(p)}
         expect_layers += len(geo) or 1
         names = [layer_name(T, g) for g in geo] or [layer_name(T)]
-        lyrs = {n: ds.GetLayerByName(nm) for n, nm in zip(list(geo) or [None], names)}
-        ok(all(lyrs.values()), f"{tname}: layers present {names}")
-        if not all(lyrs.values()):
+        lyrs = dict(zip(list(geo) or [None], names))
+        ok(all(nm in infos for nm in names), f"{tname}: layers present {names}")
+        if not all(nm in infos for nm in names):
             continue
-        counts = {lyr.GetFeatureCount() for lyr in lyrs.values()}
+        counts = {infos[nm]["features"] for nm in names}
         n = counts.pop() if len(counts) == 1 else -1
         ok(n >= 0, f"{tname}: all layers have the same number of records")
         ok(MIN_RECORDS <= n <= MAX_RECORDS, f"{tname}: {n} records (allowed {MIN_RECORDS}-{MAX_RECORDS})")
-        first = next(iter(lyrs.values()))
+        meta, _, _, data = pyogrio.raw.read(path, layer=names[0], read_geometry=False)
+        columns = dict(zip(meta["fields"], data))
         for pn, p in T["props"].items():
             if is_geo(p):
                 continue
-            vals = [f.GetField(pn) for f in first]
-            first.ResetReading()
+            vals = list(columns.get(pn, []))
             if p.get("required"):
-                ok(all(v is not None for v in vals), f"{tname}.{pn}: required, no nulls")
+                ok(pn in columns and not any(is_null(v) for v in vals), f"{tname}.{pn}: required, no nulls")
             if p.get("primaryKey"):
-                ok(len(set(vals)) == len(vals), f"{tname}.{pn}: primary key is unique")
+                ok(pn in columns and len(set(vals)) == len(vals), f"{tname}.{pn}: primary key is unique")
         geoms = {}
         for gn, o in geo.items():
-            lyr = lyrs[gn]
-            want = ogr.GT_SetZ(o["wkb"]) if o["dims"] == 3 else o["wkb"]
-            ok(lyr.GetGeomType() == want, f"{tname}.{gn}: geometry type {ogr.GeometryTypeToName(want)}")
-            srs = lyr.GetSpatialRef()
-            code = f"{srs.GetAuthorityName(None)}:{srs.GetAuthorityCode(None)}" if srs else "none"
+            info = infos[lyrs[gn]]
+            ok(info["geometry_type"] == o["gpkg_type"],
+               f"{tname}.{gn}: geometry type {o['gpkg_type']} (file has {info['geometry_type']})")
+            code = info["crs"] or "none"
             ok(code.upper() == o["crs"].upper(), f"{tname}.{gn}: CRS {o['crs']} (file has {code})")
-            geoms[gn] = {f.GetFID(): f.GetGeometryRef().Clone() for f in lyr}
-            lyr.ResetReading()
+            _, fids, wkb, _ = pyogrio.raw.read(path, layer=lyrs[gn], return_fids=True)
+            geoms[gn] = dict(zip(fids.tolist(), shapely.from_wkb(wkb)))
             gs = list(geoms[gn].values())
-            ok(all(g.IsValid() and not g.IsEmpty() for g in gs), f"{tname}.{gn}: all geometries valid and non-empty")
+            ok(all(g is not None and g.is_valid and not g.is_empty for g in gs),
+               f"{tname}.{gn}: all geometries valid and non-empty")
             half, back = scene.half + 1.0, scene.ct_from(o["crs"])
             inwin = True
             for g in gs:
-                b = g.Clone()
-                b.Transform(back)
-                e = b.GetEnvelope()
-                inwin &= e[0] >= -half and e[1] <= half and e[2] >= -half and e[3] <= half
+                x0, y0, x1, y1 = rgp.transform_geom(g, back).bounds
+                inwin &= x0 >= -half and x1 <= half and y0 >= -half and y1 <= half
             ok(inwin, f"{tname}.{gn}: every vertex lies inside the {scene.extent / 1000:g} km scene window (no outliers)")
-            if o["geography"] and o["wkb"] != ogr.wkbPoint:
-                longest = max(seg_len(a, b, srs) for g in gs for path in iter_paths(g) for a, b in zip(path, path[1:]))
+            if o["geography"] and o["type"] != "Point":
+                crs = CRS.from_user_input(code)
+                longest = max(seg_len(a, b, crs) for g in gs for path_ in iter_paths(g) for a, b in zip(path_, path_[1:]))
                 ok(longest <= scene.max_segment_m * 1.02, f"{tname}.{gn}: geography densified (longest segment {longest:.0f} m)")
         for gn, r in (spec["tables"][tname].get("geometry") or {}).items():
             if "derive" in r:
                 fn = DERIVES[r["derive"]][0]
-                bad = 0
-                for fid, g in geoms[gn].items():
-                    exp = fn(geoms[r["of"]][fid])
-                    bad += g.Distance(exp) > 1e-9
+                bad = sum(g.distance(fn(geoms[r["of"]][fid])) > 1e-9 for fid, g in geoms[gn].items())
                 ok(bad == 0, f"{tname}.{gn} = {r['derive']}({r['of']}) for every record")
-    ok(ds.GetLayerCount() == expect_layers, f"file has {ds.GetLayerCount()} layers (expected {expect_layers})")
+    ok(len(present) == expect_layers, f"file has {len(present)} layers (expected {expect_layers})")
     return res
 
 
@@ -718,14 +708,10 @@ def main():
     results = verify(gpkg, contract, spec, tables, scene)
 
     files = [gpkg]
-    gds = ogr.Open(gpkg)
-    spatial_names = [l.GetName() for l in gds if l.GetGeomType() != ogr.wkbNone]
-    gds = None
+    spatial_names = spatial_layer_names(gpkg)
     if not args.no_web:
         files += export_web(gpkg, os.path.join(args.out, "web"), stem, spatial_names)
 
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    import render_gpkg_preview as rgp
     png = os.path.join(args.out, stem + ".png")
     rgp.render(rgp.read_layers(gpkg), png, args.size, 0.05, len(spatial_names) > 1, "white",
                spec.get("label", "Synthetic preview"), rgp.is_geographic(gpkg))
@@ -734,7 +720,7 @@ def main():
     for status, msg in results:
         print(f"{status}  {msg}")
     failed = [m for s, m in results if s == "FAIL"]
-    report = {"contract": contract["id"], "generator": f"synth_preview.py {VERSION}", "spec_sha256": spec_hash,
+    report = {"contract": contract["id"], "generator": f"synth-preview {VERSION}", "spec_sha256": spec_hash,
               "seed": spec.get("seed"), "warnings": warns, "checks": [{"status": s, "check": m} for s, m in results],
               "records": {t: len(b["records"]) for t, b in built.items()},
               "files": [os.path.basename(f) for f in files]}
