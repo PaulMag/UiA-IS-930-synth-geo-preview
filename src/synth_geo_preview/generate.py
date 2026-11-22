@@ -1,6 +1,6 @@
 """Synthetic data preview for an ODCS data contract (prototype).
 
-    uv run synth-preview --contract contracts/x.yaml --spec specs/x.scene.yaml [--out out]
+    uv run generate --contract contracts/x.yaml --spec specs/x.scene.yaml [--out out]
 
 The AI reads the data contract and writes a small *scene spec* (YAML). This toolkit turns the spec into a
 deterministic, validated preview:
