@@ -1,0 +1,7 @@
+__pycache__/
+
+*.png
+*.gpkg
+*.qgz
+
+out/
