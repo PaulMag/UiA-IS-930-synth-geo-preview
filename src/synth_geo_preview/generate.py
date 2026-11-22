@@ -5,10 +5,10 @@
 The AI reads the data contract and writes a small *scene spec* (YAML). This toolkit turns the spec into a
 deterministic, validated preview:
 
-    <out>/<id>_preview.gpkg            one layer per geometry property (+ plain tables for non-spatial tables)
-    <out>/<id>_preview.png             400x400 render of every geometry layer, stamped "Synthetic preview"
-    <out>/web/<id>_preview__*.geojson  WGS84 lon/lat copy of each layer (RFC 7946) for web maps
-    <out>/<id>_preview.report.json     validation results
+    <out>/<id>/preview.gpkg            one layer per geometry property (+ plain tables for non-spatial tables)
+    <out>/<id>/preview.png             400x400 render of every geometry layer, stamped "Synthetic preview"
+    <out>/<id>/web/preview__*.geojson  WGS84 lon/lat copy of each layer (RFC 7946) for web maps
+    <out>/<id>/report.json             validation results
 
 Spec format: see specs/*.scene.yaml. Generators work in a local metric frame centred on
 scene.center (azimuthal-equidistant, x = east, y = north, metres) and are projected into each column's CRS from the
@@ -694,9 +694,9 @@ def main():
         sys.exit(2)
 
     scene = Scene(spec["scene"])
-    stem = f"{contract['id']}_preview"
-    os.makedirs(args.out, exist_ok=True)
-    gpkg = os.path.join(args.out, stem + ".gpkg")
+    outdir = os.path.join(args.out, str(contract["id"]))
+    os.makedirs(outdir, exist_ok=True)
+    gpkg = os.path.join(outdir, "preview.gpkg")
     with open(args.spec, "rb") as f:
         spec_hash = hashlib.sha256(f.read()).hexdigest()
 
@@ -711,9 +711,9 @@ def main():
     files = [gpkg]
     spatial_names = spatial_layer_names(gpkg)
     if not args.no_web:
-        files += export_web(gpkg, os.path.join(args.out, "web"), stem, spatial_names)
+        files += export_web(gpkg, os.path.join(outdir, "web"), "preview", spatial_names)
 
-    png = os.path.join(args.out, stem + ".png")
+    png = os.path.join(outdir, "preview.png")
     rgp.render(rgp.read_layers(gpkg), png, args.size, 0.05, len(spatial_names) > 1, "white",
                spec.get("label", "Synthetic preview"), rgp.is_geographic(gpkg))
     files.append(png)
@@ -724,10 +724,10 @@ def main():
     report = {"contract": contract["id"], "generator": f"synth-preview {VERSION}", "spec_sha256": spec_hash,
               "seed": spec.get("seed"), "warnings": warns, "checks": [{"status": s, "check": m} for s, m in results],
               "records": {t: len(b["records"]) for t, b in built.items()},
-              "files": [os.path.basename(f) for f in files]}
-    with open(os.path.join(args.out, stem + ".report.json"), "w", encoding="utf-8") as f:
+              "files": [os.path.relpath(f, outdir).replace(os.sep, "/") for f in files] + ["report.json"]}
+    with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
-    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed; wrote {len(files)} files to {args.out}")
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed; wrote {len(files) + 1} files to {outdir}")
     sys.exit(1 if failed else 0)
 
 

@@ -20,14 +20,14 @@ uv sync
 uv run generate --contract contracts/cadastral-parcels.yaml --spec specs/cadastral-parcels.scene.yaml --out out
 ```
 
-Outputs in `out/`:
+Outputs in `out/<contract id>/`:
 
 | File | Purpose |
 | --- | --- |
-| `<id>_preview.gpkg` | One layer per geometry property (`<physicalName>__<column>`), plus plain tables for non-spatial tables |
-| `<id>_preview.png` | 400x400 render of all geometry layers, stamped "Synthetic preview" |
-| `web/<id>_preview__<layer>.geojson` | WGS84 (RFC 7946) copy of each layer for web maps |
-| `<id>_preview.report.json` | Provenance (spec hash, seed, version) and validation results |
+| `preview.gpkg` | One layer per geometry property (`<physicalName>__<column>`), plus plain tables for non-spatial tables |
+| `preview.png` | 400x400 render of all geometry layers, stamped "Synthetic preview" |
+| `web/preview__<layer>.geojson` | WGS84 (RFC 7946) copy of each layer for web maps |
+| `report.json` | Provenance (spec hash, seed, version) and validation results |
 
 Exit codes: `0` all checks passed, `1` a check failed, `2` the spec is invalid for the contract.
 
