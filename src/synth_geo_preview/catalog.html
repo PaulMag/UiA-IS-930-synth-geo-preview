@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data catalog - synthetic previews</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #222; }
+  header { padding: 16px 24px; background: #1f3a5f; color: #fff; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .8; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; padding: 24px; }
+  .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.15); overflow: hidden; cursor: pointer; }
+  .card:hover { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+  .card img { width: 100%; aspect-ratio: 1; display: block; background: #fff; }
+  .card .body { padding: 10px 14px 14px; }
+  .card h2 { margin: 0 0 4px; font-size: 16px; }
+  .meta { font-size: 12px; color: #555; line-height: 1.5; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #e6eef8; margin-right: 4px; }
+  .tag.bad { background: #fbdcdc; }
+  #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 1000; }
+  #panel { position: absolute; inset: 4% 5%; background: #fff; border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; }
+  #panel header { display: flex; justify-content: space-between; align-items: center; }
+  #close { cursor: pointer; font-size: 24px; background: none; border: 0; color: #fff; }
+  #content { display: flex; flex: 1; min-height: 0; }
+  #map { flex: 2; min-width: 0; }
+  #side { flex: 1; min-width: 260px; max-width: 420px; overflow: auto; padding: 12px 16px; border-left: 1px solid #ddd; font-size: 13px; }
+  pre { background: #f4f5f7; padding: 8px; overflow: auto; font-size: 11px; max-height: 40vh; }
+  #side li { word-break: break-all; }
+  .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
+  .stamp { position: absolute; z-index: 500; left: 54px; top: 10px; background: rgba(255,255,255,.9); border: 1px solid #999;
+           border-radius: 4px; padding: 2px 8px; font-size: 12px; color: #444; }
+  @media (max-width: 800px) { #content { flex-direction: column; } #side { max-width: none; border-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Data catalog</h1>
+  <p>Demo: browse datasets with <strong>synthetic</strong> previews. The data shown is generated from the data contracts, not real data.</p>
+</header>
+<div id="grid"></div>
+
+<div id="modal"><div id="panel">
+  <header><h1 id="title"></h1><button id="close" aria-label="Close">&times;</button></header>
+  <div id="content">
+    <div id="map" style="position:relative"><div class="stamp">Synthetic preview</div></div>
+    <div id="side"></div>
+  </div>
+</div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const COLORS = ["#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b", "#e377c2", "#17becf"];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let map = null, layerGroup = null;
+
+async function getJson(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ": " + r.status); return r.json(); }
+
+async function main() {
+  const grid = document.getElementById("grid");
+  let index;
+  try { index = await getJson("index.json"); }
+  catch (e) { grid.textContent = "Could not load index.json. Start the page with `uv run catalog` (file:// is blocked by browsers)."; return; }
+  const reports = await Promise.all(index.contracts.map(async id => ({id, report: await getJson(`${id}/report.json`)})));
+  for (const {id, report} of reports) grid.appendChild(card(id, report));
+  if (!reports.length) grid.textContent = "No previews found. Run `uv run generate` first.";
+}
+
+function card(id, r) {
+  const passed = r.checks.filter(c => c.status === "PASS").length, ok = passed === r.checks.length;
+  const records = Object.entries(r.records).map(([t, n]) => `${esc(t)}: ${n}`).join(", ");
+  const el = document.createElement("div");
+  el.className = "card";
+  el.innerHTML = `<img loading="lazy" src="${id}/preview.png" alt="Preview of ${esc(r.name || id)}">
+    <div class="body"><h2>${esc(r.name || id)}</h2>
+    <div class="meta"><span class="tag">synthetic</span><span class="tag ${ok ? "" : "bad"}">${passed}/${r.checks.length} checks</span><br>
+    ${esc(records)}<br>${(r.layers || []).length} geometry layer(s)</div></div>`;
+  el.onclick = () => openDetail(id, r);
+  return el;
+}
+
+async function openDetail(id, r) {
+  document.getElementById("modal").style.display = "block";
+  document.getElementById("title").textContent = r.name || id;
+  if (!map) { map = L.map("map"); }
+  if (layerGroup) { layerGroup.remove(); }
+  map.eachLayer(l => { if (l instanceof L.TileLayer) l.remove(); });
+  setTimeout(() => map.invalidateSize(), 0);
+
+  const overlays = {}, bounds = [];
+  const geo = await Promise.all((r.layers || []).map(async (l, i) => {
+    const data = await getJson(`${id}/${l.file}`), color = COLORS[i % COLORS.length];
+    const layer = L.geoJSON(data, {
+      style: f => f.geometry.type.includes("Point")
+        ? {color: "#fff", weight: 1, fillColor: color, fillOpacity: 1}
+        : {color, weight: 1.5, fillOpacity: .3},
+      pointToLayer: (f, ll) => L.circleMarker(ll, {radius: 4}),
+      onEachFeature: (f, lyr) => lyr.bindTooltip("<table>" + Object.entries(f.properties || {})
+        .map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("") + "</table>", {sticky: true})
+    });
+    overlays[`<span class="swatch" style="background:${color}"></span>${esc(l.name)}`] = layer;
+    bounds.push(layer.getBounds());
+    return layer;
+  }));
+  layerGroup = L.layerGroup(geo).addTo(map);
+  // Draw polygons first, then lines, then points on top
+  const rank = lyr => { const t = (lyr.toGeoJSON().features[0] || {geometry: {type: ""}}).geometry.type;
+                        return t.includes("Polygon") ? 0 : t.includes("Line") ? 1 : 2; };
+  geo.map(lyr => [rank(lyr), lyr]).sort((a, b) => a[0] - b[0]).forEach(([, lyr]) => lyr.bringToFront());
+  const all = bounds.reduce((a, b) => a.extend(b), L.latLngBounds(bounds[0]));
+  map.fitBounds(all.pad(0.05));
+  if (map._ctl) map._ctl.remove();
+  map._ctl = L.control.layers({"No basemap": L.layerGroup().addTo(map),
+    "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {attribution: "&copy; OpenStreetMap contributors", maxZoom: 19})},
+    overlays, {collapsed: false}).addTo(map);
+
+  let contract = "";
+  try { contract = await (await fetch(`${id}/contract.yaml`)).text(); } catch (e) {}
+  document.getElementById("side").innerHTML = `
+    <p><span class="tag">synthetic</span> Generated ${esc(r.generator)} (seed ${esc(r.seed)}).</p>
+    <h3>Files</h3><ul>${r.files.map(f => `<li><a href="${id}/${f}" download>${esc(f)}</a></li>`).join("")}</ul>
+    <h3>Checks</h3><div class="meta">${r.checks.filter(c => c.status === "PASS").length}/${r.checks.length} passed</div>
+    <h3>Data contract</h3><pre>${esc(contract)}</pre>`;
+}
+
+document.getElementById("close").onclick = () => document.getElementById("modal").style.display = "none";
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("modal").style.display = "none"; });
+main();
+</script>
+</body>
+</html>

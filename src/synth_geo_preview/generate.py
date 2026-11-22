@@ -8,6 +8,7 @@ deterministic, validated preview:
     <out>/<id>/preview.gpkg            one layer per geometry property (+ plain tables for non-spatial tables)
     <out>/<id>/preview.png             400x400 render of every geometry layer, stamped "Synthetic preview"
     <out>/<id>/web/preview__*.geojson  WGS84 lon/lat copy of each layer (RFC 7946) for web maps
+    <out>/<id>/contract.yaml           copy of the data contract
     <out>/<id>/report.json             validation results
 
 Spec format: see specs/*.scene.yaml. Generators work in a local metric frame centred on
@@ -22,6 +23,7 @@ import json
 import math
 import os
 import random
+import shutil
 import string
 import sys
 
@@ -710,20 +712,27 @@ def main():
 
     files = [gpkg]
     spatial_names = spatial_layer_names(gpkg)
+    web_files = []
     if not args.no_web:
-        files += export_web(gpkg, os.path.join(outdir, "web"), "preview", spatial_names)
+        web_files = export_web(gpkg, os.path.join(outdir, "web"), "preview", spatial_names)
+        files += web_files
 
     png = os.path.join(outdir, "preview.png")
     rgp.render(rgp.read_layers(gpkg), png, args.size, 0.05, len(spatial_names) > 1, "white",
                spec.get("label", "Synthetic preview"), rgp.is_geographic(gpkg))
     files.append(png)
+    shutil.copyfile(args.contract, os.path.join(outdir, "contract.yaml"))
+    files.append(os.path.join(outdir, "contract.yaml"))
 
     for status, msg in results:
         print(f"{status}  {msg}")
     failed = [m for s, m in results if s == "FAIL"]
-    report = {"contract": contract["id"], "generator": f"synth-preview {VERSION}", "spec_sha256": spec_hash,
+    report = {"contract": contract["id"], "name": contract.get("name", contract["id"]),
+              "generator": f"synth-preview {VERSION}", "spec_sha256": spec_hash,
               "seed": spec.get("seed"), "warnings": warns, "checks": [{"status": s, "check": m} for s, m in results],
               "records": {t: len(b["records"]) for t, b in built.items()},
+              "layers": [{"name": n, "file": os.path.relpath(f, outdir).replace(os.sep, "/")}
+                         for n, f in zip(spatial_names, web_files)],
               "files": [os.path.relpath(f, outdir).replace(os.sep, "/") for f in files] + ["report.json"]}
     with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)

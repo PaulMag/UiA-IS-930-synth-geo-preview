@@ -27,9 +27,21 @@ Outputs in `out/<contract id>/`:
 | `preview.gpkg` | One layer per geometry property (`<physicalName>__<column>`), plus plain tables for non-spatial tables |
 | `preview.png` | 400x400 render of all geometry layers, stamped "Synthetic preview" |
 | `web/preview__<layer>.geojson` | WGS84 (RFC 7946) copy of each layer for web maps |
+| `contract.yaml` | Copy of the data contract the preview was made from |
 | `report.json` | Provenance (spec hash, seed, version) and validation results |
 
 Exit codes: `0` all checks passed, `1` a check failed, `2` the spec is invalid for the contract.
+
+## Demo catalog
+
+```
+uv run catalog
+```
+
+Serves the page (`src/synth_geo_preview/catalog.html`) and `out/` on http://127.0.0.1:8000 and opens a catalog page that shows all previews at once. Click a card for an
+interactive map (layer toggle, attribute tooltips on hover, optional OpenStreetMap basemap), the downloadable files and the data
+contract. A local server is needed because browsers block `fetch()` for files opened directly from disk, and a page
+cannot list a folder, so the server builds `/index.json` (the list of contracts in `out/`) on the fly. `out/` holds only generated previews. The page loads Leaflet from a CDN.
 
 Render any GeoPackage to a PNG:
 
@@ -41,6 +53,7 @@ uv run render data.gpkg -o data.png --legend --label "Synthetic preview"
 
 - `src/synth_geo_preview/generate.py` - spec validation, generators, GeoPackage/GeoJSON output, verification
 - `src/synth_geo_preview/render.py` - PNG renderer
+- `src/synth_geo_preview/catalog.py`, `catalog.html` - demo catalog page and local server
 - `contracts/` - example data contracts (input)
 - `specs/` - example scene specs (input, format reference)
 - `out/` - generated previews (git-ignored)

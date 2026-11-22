@@ -19,6 +19,7 @@ dependencies = [
 [project.scripts]
 generate = "synth_geo_preview.generate:main"
 render = "synth_geo_preview.render:main"
+catalog = "synth_geo_preview.catalog:main"
 
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]
