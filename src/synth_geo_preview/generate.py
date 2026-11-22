@@ -10,13 +10,14 @@ deterministic, validated preview:
     <out>/web/<id>_preview__*.geojson  WGS84 lon/lat copy of each layer (RFC 7946) for web maps
     <out>/<id>_preview.report.json     validation results
 
-Spec format: see synthetic_preview/specs/*.scene.yaml. Generators work in a local metric frame centred on
+Spec format: see specs/*.scene.yaml. Generators work in a local metric frame centred on
 scene.center (azimuthal-equidistant, x = east, y = north, metres) and are projected into each column's CRS from the
 contract.
 """
 import argparse
 import datetime as dt
 import hashlib
+import importlib
 import json
 import math
 import os
@@ -34,7 +35,7 @@ from . import render as rgp
 
 pyogrio.set_gdal_config_options({"GDAL_PAM_ENABLED": "NO"})   # keep metadata inside the .gpkg, never in .aux.xml
 
-VERSION = "0.2"
+VERSION = importlib.metadata.version("synth-geo-preview")
 MIN_RECORDS, MAX_RECORDS = 10, 100
 
 SUBTYPES = {n.lower(): n for n in ("Point", "LineString", "Polygon", "MultiPoint", "MultiLineString",

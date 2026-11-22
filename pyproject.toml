@@ -1,5 +1,5 @@
 [project]
-name = "prosjektoppgave"
+name = "synth-geo-preview"
 version = "0.1.0"
 description = "Synthetic geodata previews generated from ODCS data contracts"
 readme = "README.md"
@@ -17,8 +17,8 @@ dependencies = [
 ]
 
 [project.scripts]
-synth-preview = "prosjektoppgave.synth_preview:main"
-render-preview = "prosjektoppgave.render:main"
+generate = "synth_geo_preview.generate:main"
+render = "synth_geo_preview.render:main"
 
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]

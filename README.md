@@ -17,8 +17,7 @@ uv sync
 ## Usage
 
 ```
-cd synthetic_preview
-uv run synth-preview --contract contracts/cadastral-parcels.yaml --spec specs/cadastral-parcels.scene.yaml --out out
+uv run generate --contract contracts/cadastral-parcels.yaml --spec specs/cadastral-parcels.scene.yaml --out out
 ```
 
 Outputs in `out/`:
@@ -35,12 +34,13 @@ Exit codes: `0` all checks passed, `1` a check failed, `2` the spec is invalid f
 Render any GeoPackage to a PNG:
 
 ```
-uv run render-preview data.gpkg -o data.png --legend --label "Synthetic preview"
+uv run render data.gpkg -o data.png --legend --label "Synthetic preview"
 ```
 
 ## Layout
 
-- `src/prosjektoppgave/synth_preview.py` - spec validation, generators, GeoPackage/GeoJSON output, verification
-- `src/prosjektoppgave/render.py` - PNG renderer
-- `synthetic_preview/contracts/` - example data contracts
-- `synthetic_preview/specs/` - example scene specs (format reference)
+- `src/synth_geo_preview/generate.py` - spec validation, generators, GeoPackage/GeoJSON output, verification
+- `src/synth_geo_preview/render.py` - PNG renderer
+- `contracts/` - example data contracts (input)
+- `specs/` - example scene specs (input, format reference)
+- `out/` - generated previews (git-ignored)
