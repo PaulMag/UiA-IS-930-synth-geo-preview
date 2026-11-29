@@ -79,13 +79,27 @@ scene:
 tables:
   <table name>:                    # every table in the contract, by `name` (not physicalName)
     generator: partition_areas     # see reference.md
-    params: {splits: [3, 4], jitter_m: 2500}
+    # always set fractal_dimension for partition_areas (see below)
+    params: {splits: [3, 4], jitter_m: 2500, fractal_dimension: 1.15}
     geometry:
       <geometry column>: {from: entity}
       <second geometry column>: {derive: point_on_surface, of: <geometry column>}
     attributes:
       <column>: {type: from_list, values: [...]}
 ```
+
+## Choosing `fractal_dimension` (partition_areas)
+
+Always put `fractal_dimension` in the `params` of a `partition_areas` table. It controls how jagged the borders are
+(1.0 = straight, higher = more wiggly; allowed 1.0–1.2). Pick it from what the contract describes:
+
+| Borders described as | Value |
+|---|---|
+| Surveyed, geometric, administrative lines (cadastral zones, planning areas, postal zones) | 1.0–1.05 |
+| Typical administrative borders, no hint (counties, municipalities, districts) | 1.10–1.15 |
+| Follow natural features: rivers, coastlines, ridges, fjords, forest edges, watersheds | 1.15–1.2 |
+
+Mention the choice and why in `scene.description`.
 
 ## Worked examples (in this repository)
 

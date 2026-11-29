@@ -17,6 +17,7 @@ contract.
 """
 import argparse
 import datetime as dt
+import functools
 import hashlib
 import importlib
 import json
@@ -159,6 +160,155 @@ def split_quad(quad, n, rng, jitter_m, axis):
     return [[A[i], B[i], B[i + 1], A[i + 1]] for i in range(n)]
 
 
+FRACTAL_AMPLITUDE = 0.06   # largest allowed wiggle (std) relative to the local cell thickness
+DEFAULT_FRACTAL_DIMENSION = 1.15
+MAX_FRACTAL_DIMENSION = 1.2   # midpoint displacement cannot stay free of self-intersections beyond roughly this
+SPIKE_CAP = 0.35           # a midpoint never moves more than this fraction of its segment length
+CURVE_ATTEMPTS = 60
+
+
+def midpoint_level(pts, rho, rng, amp_m=math.inf):
+    """One round of midpoint displacement: every midpoint moves sideways by ~N(0, (rho * segment length)^2)."""
+    new = [pts[0]]
+    for a, b in zip(pts, pts[1:]):
+        ex, ey = b[0] - a[0], b[1] - a[1]
+        n = math.hypot(ex, ey)
+        d = max(-SPIKE_CAP * n, min(SPIKE_CAP * n, rng.gauss(0, min(rho * n, amp_m))))
+        new += [((a[0] + b[0]) / 2 - ey / n * d, (a[1] + b[1]) / 2 + ex / n * d), b]
+    return new
+
+
+def simple_curve(p, q, rho, levels, rng, amp_m=math.inf):
+    """Midpoint-displaced curve that does not cross itself (redrawn until it does not; None if that never happens)."""
+    for _ in range(CURVE_ATTEMPTS):
+        pts = [p, q]
+        for _ in range(levels):
+            pts = midpoint_level(pts, rho, rng, amp_m)
+        if shapely.LineString(pts).is_simple:
+            return pts
+    return None
+
+
+@functools.lru_cache(maxsize=None)
+def rho_for_dimension(dimension):
+    """Relative displacement rho whose curves have fractal dimension D.
+
+    D is the slope of log2(curve length) per level: each level multiplies the length by about 2^(D - 1). Found by
+    bisection on simulated curves (deterministic seeds), because the caps make a closed form inaccurate. A rho for
+    which curves cannot be drawn without self-intersections counts as too rough.
+    """
+    def slope(rho):
+        rng, total = random.Random(0), 0.0
+        for _ in range(16):
+            lengths = []
+            for levels in (4, 8):
+                pts = simple_curve((0.0, 0.0), (1.0, 0.0), rho, levels, rng)
+                if pts is None:
+                    return math.inf
+                lengths.append(sum(math.dist(a, b) for a, b in zip(pts, pts[1:])))
+            total += (math.log2(lengths[1]) - math.log2(lengths[0])) / 4
+        return total / 16
+    lo, hi = 0.0, 1.5
+    for _ in range(12):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if slope(mid) < dimension - 1 else (lo, mid)
+    return (lo + hi) / 2
+
+
+def fractal_curve(p, q, dimension, amp_m, rng, spacing, half):
+    """Fractal border from p to q with fractal dimension `dimension` (the divider/Richardson dimension).
+
+    Wiggles at the coarsest levels are limited to amp_m so that a border stays between its two regions.
+    """
+    levels = min(9, max(1, math.ceil(math.log2(max(math.dist(p, q) / spacing, 2)))))
+    for _ in range(CURVE_ATTEMPTS):
+        pts = simple_curve(p, q, rho_for_dimension(dimension), levels, rng, amp_m)
+        if pts is None:
+            break
+        pts = taper_ends(pts, p, q)
+        if shapely.LineString(pts).is_simple:
+            return pts
+    return [p, q]
+
+
+def taper_ends(pts, p, q, frac=0.12):
+    """Fade the wiggles out near both ends so curves meeting at a junction do not cross each other."""
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    n2 = dx * dx + dy * dy
+    out = [pts[0]]
+    for x, y in pts[1:-1]:
+        t = ((x - p[0]) * dx + (y - p[1]) * dy) / n2
+        w = max(0.0, min(1.0, t / frac, (1 - t) / frac))
+        bx, by = p[0] + t * dx, p[1] + t * dy
+        out.append((bx + (x - bx) * w, by + (y - by) * w))
+    return out + [pts[-1]]
+
+
+def roughen_tiling(quads, dimension, rng, spacing, half):
+    """Turn a tiling of straight-sided quads into polygons with fractal borders.
+
+    Each border between two neighbours is replaced once by one curve that both use, so the tiling stays free of
+    gaps and overlaps. Edges on the scene window stay straight.
+    """
+    key = lambda p: (round(p[0], 6), round(p[1], 6))
+    pos = {}
+    for q in quads:
+        for p in q:
+            pos.setdefault(key(p), p)
+    rings = []   # corner keys per quad, including vertices of neighbours that touch the edge (T-junctions)
+    for q in quads:
+        ring = []
+        for p, r in zip(q, q[1:] + q[:1]):
+            dx, dy = r[0] - p[0], r[1] - p[1]
+            n2 = dx * dx + dy * dy
+            on = []
+            for k, v in pos.items():
+                t = ((v[0] - p[0]) * dx + (v[1] - p[1]) * dy) / n2
+                if 0 < t < 1 and abs((v[0] - p[0]) * dy - (v[1] - p[1]) * dx) / math.sqrt(n2) < 1e-6 \
+                        and k not in (key(p), key(r)):
+                    on.append((t, k))
+            ring += [key(p)] + [k for _, k in sorted(on)]
+        rings.append(ring)
+    thickness = [4 * abs(quad_area_of(q)) / sum(math.dist(a, b) for a, b in zip(q, q[1:] + q[:1])) for q in quads]
+    edges = {}
+    for i, ring in enumerate(rings):
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            edges.setdefault(tuple(sorted((a, b))), []).append(i)
+    shared = sorted(e for e, cells in edges.items() if len(cells) == 2)
+    def draw(e, scale=1.0):
+        ca, cb = edges[e]
+        amp = FRACTAL_AMPLITUDE * scale * min(math.dist(pos[e[0]], pos[e[1]]), thickness[ca], thickness[cb])
+        return fractal_curve(pos[e[0]], pos[e[1]], dimension, amp, rng, spacing, half)
+
+    def build(curves):
+        polys = []
+        for ring in rings:
+            pts = []
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                e = tuple(sorted((a, b)))
+                if e in curves:
+                    pts += (curves[e] if a == e[0] else curves[e][::-1])[:-1]
+                else:
+                    pts.append(pos[a])
+            polys.append(shapely.Polygon(pts))
+        return polys
+
+    curves = {e: draw(e) for e in shared}
+    for attempt in range(40):   # redraw the borders of invalid polygons; calmer ones as the attempts run out
+        polys = build(curves)
+        bad = {i for i, g in enumerate(polys) if not g.is_valid}
+        if not bad:
+            break
+        for e in shared:
+            if set(edges[e]) & bad:
+                curves[e] = draw(e, 1.0 if attempt < 20 else 0.5) if attempt < 35 else [pos[e[0]], pos[e[1]]]
+    return polys
+
+
+def quad_area_of(q):
+    return 0.5 * sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(q, q[1:] + q[:1]))
+
+
 def entity(geoms=None, **fields):
     return {"geoms": geoms or {}, "fields": fields}
 
@@ -199,16 +349,28 @@ def gen_block_subdivision(c):
 
 
 def gen_partition_areas(c):
-    """Recursively split the scene window into nested areas, e.g. splits [3, 4] -> 3 regions x 4 sub-areas."""
+    """Recursively split the scene window into nested areas, e.g. splits [3, 4] -> 3 regions x 4 sub-areas.
+
+    Borders get a fractal shape controlled by params.fractal_dimension (1.0 = straight, default 1.15).
+    """
     p, rng, h = c.params, c.rng, c.half
     axis, jitter = p.get("first_axis", "x"), float(p.get("jitter_m", 0))
+    dim = float(p.get("fractal_dimension", DEFAULT_FRACTAL_DIMENSION))
+    if not 1.0 <= dim <= MAX_FRACTAL_DIMENSION:
+        raise SpecError(f"partition_areas: fractal_dimension {dim} must be between 1.0 (straight) and "
+                        f"{MAX_FRACTAL_DIMENSION}")
     cells = [([(-h, -h), (h, -h), (h, h), (-h, h)], [])]
     for n in p["splits"]:
         cells = [(sq, path + [k + 1]) for quad, path in cells
                  for k, sq in enumerate(split_quad(quad, n, rng, jitter, axis))]
         axis = "y" if axis == "x" else "x"
-    return [entity({"main": poly(q)}, path=".".join(map(str, path)),
-                   **{f"level{i + 1}": v for i, v in enumerate(path)}) for q, path in cells]
+    if dim > 1.0:
+        polys = roughen_tiling([q for q, _ in cells], dim, rng,
+                               float(p.get("vertex_spacing_m", c.scene.extent / 400)), h)
+    else:
+        polys = [poly(q) for q, _ in cells]
+    return [entity({"main": g}, path=".".join(map(str, path)),
+                   **{f"level{i + 1}": v for i, v in enumerate(path)}) for g, (_, path) in zip(polys, cells)]
 
 
 def gen_scatter_points(c):

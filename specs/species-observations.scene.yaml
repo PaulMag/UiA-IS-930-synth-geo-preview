@@ -13,7 +13,7 @@ scene:
 tables:
   districts:
     generator: partition_areas
-    params: {splits: [3, 4], jitter_m: 2500, first_axis: x}
+    params: {splits: [3, 4], jitter_m: 2500, first_axis: x, fractal_dimension: 1.1}
     geometry:
       area: {from: entity}
     attributes:

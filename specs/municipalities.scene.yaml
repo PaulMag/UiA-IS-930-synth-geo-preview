@@ -1,0 +1,127 @@
+# Scene spec for contracts/municipalities.yaml
+spec_version: 1
+contract: municipalities
+seed: 25833
+label: "Synthetic preview"
+
+scene:
+  description: >
+    Fictional municipalities in southern Norway, shown in a 150 km window around Oslo.
+    Forty-eight municipality-sized areas share irregular borders, each with a synthetic administrative seat.
+  center: {lon: 10.75, lat: 59.91}
+  extent_m: 150000
+
+tables:
+  municipalities:
+    generator: partition_areas
+    params: {splits: [6, 8], jitter_m: 2200, first_axis: x}
+    geometry:
+      boundary: {from: entity}
+      seat_location: {derive: point_on_surface, of: boundary}
+    attributes:
+      municipality_name:
+        type: from_list
+        values:
+          - Austerby
+          - Lindevik
+          - Vesterdal
+          - Fjellhavn
+          - Sondal
+          - Elveheim
+          - Nordstrand
+          - Myrset
+          - Solvik
+          - Vardeby
+          - Skogheim
+          - Dalstrand
+          - Austervik
+          - Lindeberg
+          - Vestnes
+          - Fjellby
+          - Sondvik
+          - Elvestad
+          - Nordheim
+          - Myrstad
+          - Solstrand
+          - Vardal
+          - Skognes
+          - Dalsvik
+          - Austerdal
+          - Lindeby
+          - Vesterhavn
+          - Fjellset
+          - Sondheim
+          - Elvevik
+          - Norddal
+          - Myrheim
+          - Solgard
+          - Vardnes
+          - Skogby
+          - Dalheim
+          - Austnes
+          - Lindal
+          - Vestervik
+          - Fjellheim
+          - Sonstad
+          - Elvehavn
+          - Nordby
+          - Myrvik
+          - Solheim
+          - Vardvik
+          - Skogdal
+          - Dalnes
+      seat_name:
+        type: from_list
+        values:
+          - Austby
+          - Lindehamn
+          - Vestby
+          - Fjellvik
+          - Sonnes
+          - Elveby
+          - Nordgard
+          - Myrvik
+          - Solnes
+          - Vardehamn
+          - Skogstad
+          - Dalnes
+          - Auststad
+          - Lindehavn
+          - Vestheim
+          - Fjellnes
+          - Sondby
+          - Elvehamn
+          - Nordvik
+          - Myrby
+          - Solstad
+          - Vardehavn
+          - Skogvik
+          - Dalby
+          - Austheim
+          - Lindnes
+          - Vestgard
+          - Fjellstad
+          - Sondnes
+          - Elvegard
+          - Nordnes
+          - Myrhamn
+          - Solby
+          - Vardheim
+          - Skoghamn
+          - Dalvik
+          - Austgard
+          - Lindstad
+          - Vestvik
+          - Fjellhamn
+          - Sonby
+          - Elveness
+          - Nordstad
+          - Myrdal
+          - Solhavn
+          - Vardgard
+          - Skogstad
+          - Dalsby
+      population: {type: int_range, range: [8000, 250000]}
+      county: {type: choice, values: [Austerheim, Lindefjord, Vestmark, Fjellstrand]}
+      language: {type: choice, values: [Bokmal, Nynorsk, Sami], weights: [7, 2, 1]}
+      area_km2: {type: geometry_measure, of: boundary, measure: area, unit: km2, decimals: 2}

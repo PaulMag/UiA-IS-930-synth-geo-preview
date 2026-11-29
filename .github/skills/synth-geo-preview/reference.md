@@ -11,7 +11,7 @@ spacing for `geography` columns.
 
 | Generator | Produces | `params` |
 |---|---|---|
-| `partition_areas` | Polygons that tile the whole window with shared borders (no gaps or overlaps): countries, counties, municipalities, districts, zones | `splits` (required): list, e.g. `[3, 4]` = 3 regions each split into 4 = 12 polygons; `jitter_m` (default 0) makes borders irregular, keep it well below the cell size; `first_axis`: `x` or `y` (default `x`) |
+| `partition_areas` | Polygons that tile the whole window with shared borders (no gaps or overlaps): countries, counties, municipalities, districts, zones | `splits` (required): list, e.g. `[3, 4]` = 3 regions each split into 4 = 12 polygons; `jitter_m` (default 0) moves the corners, keep it well below the cell size; `fractal_dimension` (default 1.15, range 1.0–1.2): roughness of the borders, 1.0 = straight lines; `vertex_spacing_m` (default extent/400): finest detail of the borders; `first_axis`: `x` or `y` (default `x`) |
 | `block_subdivision` | Polygons: street blocks cut into small irregular parcels (cadastral parcels, buildings, plots) | `columns` (3), `rows` (3), `road_width_m` (12), `jitter_m` (10), `parcels_per_block` `[3, 6]`, `front_back_split_prob` (0.5) |
 | `scatter_points` | Points in Gaussian clusters (observations, sensors, incidents, addresses) | `count` (required), `clusters` (4), `spread_m` (6 % of extent), `margin_m`, `min_separation_m` (0) |
 | `flight_tracks` | 3D LineStrings (Z) around an airport | see `specs/flight-trajectories.scene.yaml` |
