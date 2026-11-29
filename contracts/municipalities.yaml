@@ -1,0 +1,55 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: municipalities
+name: Municipalities
+schema:
+  - name: municipalities
+    physicalName: municipalities
+    description: "Administrative municipalities with their boundaries and municipal seats (administrative centres)."
+    properties:
+      - name: municipality_name
+        logicalType: string
+        primaryKey: true
+        required: true
+        description: "Name of the municipality."
+      - name: seat_name
+        logicalType: string
+        required: true
+        description: "Name of the municipal seat (administrative centre)."
+      - name: population
+        logicalType: number
+        required: true
+        description: "Population of the municipality."
+      - name: county
+        logicalType: string
+        required: true
+        description: "County the municipality belongs to."
+      - name: language
+        logicalType: string
+        required: true
+        description: "Language of the municipality."
+      - name: area_km2
+        logicalType: number
+        required: true
+        description: "Area of the municipality in square kilometres."
+        customProperties:
+          - property: unit
+            value: km2
+      - name: boundary
+        logicalType: geometry
+        required: true
+        description: "Municipality border polygon. Neighbouring municipalities share borders."
+        logicalTypeOptions:
+          subType: Polygon
+          crs: EPSG:25832
+          dimensions: 2
+          encoding: wkb
+      - name: seat_location
+        logicalType: geometry
+        required: true
+        description: "Location of the municipal seat, inside the municipality border."
+        logicalTypeOptions:
+          subType: Point
+          crs: EPSG:25832
+          dimensions: 2
+          encoding: wkt

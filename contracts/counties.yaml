@@ -1,0 +1,47 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: counties
+name: Counties
+schema:
+  - name: counties
+    physicalName: counties
+    description: "Administrative counties with their boundaries and county capitals (seats)."
+    properties:
+      - name: county_name
+        logicalType: string
+        primaryKey: true
+        required: true
+        description: "Name of the county."
+      - name: capital_name
+        logicalType: string
+        required: true
+        description: "Name of the county capital."
+      - name: population
+        logicalType: number
+        required: true
+        description: "Population of the county."
+      - name: area_km2
+        logicalType: number
+        required: true
+        description: "Area of the county in square kilometres."
+        customProperties:
+          - property: unit
+            value: km2
+      - name: boundary
+        logicalType: geometry
+        required: true
+        description: "County border polygon. Neighbouring counties share borders."
+        logicalTypeOptions:
+          subType: Polygon
+          crs: EPSG:25832
+          dimensions: 2
+          encoding: wkb
+      - name: capital_location
+        logicalType: geometry
+        required: true
+        description: "Location of the county capital, inside the county border."
+        logicalTypeOptions:
+          subType: Point
+          crs: EPSG:25832
+          dimensions: 2
+          encoding: wkt

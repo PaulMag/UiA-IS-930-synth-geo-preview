@@ -159,10 +159,6 @@ def split_quad(quad, n, rng, jitter_m, axis):
     return [[A[i], B[i], B[i + 1], A[i + 1]] for i in range(n)]
 
 
-def quad_area(q):
-    return 0.5 * sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(q, q[1:] + q[:1]))
-
-
 def entity(geoms=None, **fields):
     return {"geoms": geoms or {}, "fields": fields}
 
@@ -198,7 +194,7 @@ def gen_block_subdivision(c):
             block += 1
             for strip in split_quad([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], rng.randint(lo, hi), rng, jitter, "x"):
                 for q in (split_quad(strip, 2, rng, jitter, "y") if rng.random() < split_prob else [strip]):
-                    ents.append(entity({"main": poly(q)}, block=block, area_m2=round(quad_area(q), 1)))
+                    ents.append(entity({"main": poly(q)}, block=block))
     return ents
 
 
@@ -373,7 +369,10 @@ AUTO_RULES = {"string": lambda n: {"type": "pattern", "pattern": n + "-{seq:04d}
               "date": lambda n: {"type": "date_range", "range": ["2026-01-01", "2026-12-31"]},
               "timestamp": lambda n: {"type": "date_range", "range": ["2026-01-01", "2026-12-31"]}}
 ATTR_TYPES = {"constant", "choice", "from_list", "pattern", "int_range", "float_range", "date_range", "boolean",
-              "random_string", "entity_field", "lookup_within"}
+              "random_string", "entity_field", "lookup_within", "geometry_measure"}
+# measure -> (function on the metric local-frame geometry, {unit: divisor from metres / square metres})
+MEASURES = {"area": (lambda g: g.area, {"m2": 1, "ha": 1e4, "km2": 1e6}),
+            "length": (lambda g: g.length, {"m": 1, "km": 1e3})}
 
 
 def attr_value(rule, env):
@@ -403,6 +402,9 @@ def attr_value(rule, env):
         return "".join(rng.choices(rule.get("alphabet", string.ascii_uppercase + string.digits), k=rule.get("length", 6)))
     if t == "entity_field":
         return env["fields"][rule["field"]]
+    if t == "geometry_measure":
+        m = MEASURES[rule["measure"]]
+        return round(m[0](env["local"][rule["of"]]) / m[1][rule["unit"]], rule.get("decimals", 3))
     if t == "lookup_within":
         pt = env["geoms"][rule["of"]]
         for rec in env["built"][rule["table"]]["records"]:
@@ -478,6 +480,12 @@ def check_spec(spec, contract, tables):
                 errs.append(f"{tname}.{n}: unknown attribute type {r.get('type')!r}")
             elif r["type"] == "lookup_within" and r.get("table") not in seen:
                 errs.append(f"{tname}.{n}: lookup_within table must be listed earlier in spec.tables")
+            elif r["type"] == "geometry_measure" and not (
+                    (rules.get(r.get("of")) or {}).get("from") == "entity" and r.get("measure") in MEASURES
+                    and r.get("unit") in MEASURES[r["measure"]][1]):
+                errs.append(f"{tname}.{n}: geometry_measure needs 'of' (an entity-sourced geometry), "
+                            f"'measure' {sorted(MEASURES)} and a matching 'unit' "
+                            f"{ {k: sorted(v[1]) for k, v in MEASURES.items()} }")
             elif r.get("null_prob") and props[n].get("required"):
                 errs.append(f"{tname}.{n}: null_prob on a required property")
         warns += [f"{tname}.{n}: no attribute rule; using a generic default" for n, p in props.items()
@@ -503,12 +511,13 @@ def build(spec, tables, scene):
                 attrs[n] = AUTO_RULES.get(p.get("logicalType"), AUTO_RULES["string"])(n)
         records = []
         for i, ent in enumerate(ents):
-            geoms = {}
+            geoms, local = {}, {}
             for n, r in rules.items():
                 if r.get("from") == "entity":
                     src = ent["geoms"].get(r.get("geom", "main"))
                     if src is None:
                         raise SpecError(f"{tname}.{n}: generator produced no geometry {r.get('geom', 'main')!r}")
+                    local[n] = src
                     geoms[n] = make_geom(src, geo_opts(geo[n]), scene)
             for n, r in rules.items():
                 if "derive" in r:
@@ -516,7 +525,7 @@ def build(spec, tables, scene):
             values = {}
             for n, r in attrs.items():
                 values[n] = attr_value(r, {"rng": rng, "i": i, "fields": ent["fields"], "values": values,
-                                           "geoms": geoms, "built": built})
+                                           "geoms": geoms, "local": local, "built": built})
             records.append({"geoms": geoms, "values": values})
         built[tname] = {"records": records}
     return built
