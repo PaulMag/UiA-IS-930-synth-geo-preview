@@ -1,0 +1,108 @@
+\documentclass[a4paper, 12pt]{article}
+
+\usepackage[norwegian]{babel}
+\usepackage{graphicx}
+\usepackage[utf8x]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{parskip}
+
+\renewcommand{\familydefault}{\sfdefault}
+\renewcommand{\baselinestretch}{1.3}
+
+\title{UiA - IS-930 - Underveisoppgave}
+\author{Paul Magnus Sørensen-Clark}
+%\date{November 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\clearpage
+
+
+\section{Introduksjon}
+Min stilling er utvikler på Kartverkets dataplattform.
+Dette er ein refleksjon rundt korleis geografisk IT og kunstig intelligens kan brukast i dataplattformen i Kartverket.
+
+Kartverket er naturligvis involvert i veldig mange forskjellige former for geodata, og mykje av denne dataen finnes på dataplattformen.
+På dataplattformen er det i dag mykje bruk av geografisk IT i form av datatransformasjoner, visualiseringer, og deling av data via OGC APIer, til  bl.a. Geonorge. Dette utføres av forskjellige produktteam i Kartverket som er ansvarlige for sine forskjellige domener av geodata i Kartverkers divisjoner.
+
+Dataplattformteamet jobber nært med produktteama for å dekke deira behov når det kjem til ingest, lagring, compute, oppdagelse, deling, tilgangsstyring og meir av deira data.
+Men vi er ikkje direkte involvert i korleis produktteama bruker sine geodata, kva slags transformasjoner og visualiseringer dei utfører. Det har produktteama eit eget faglig ansvar for.
+
+Vi disponerer altså ein dataplattform full av veldig variert geodata, og som legger til rette for bruk av denne dataen, men uten at plattformen sjølv direkte bruker den.
+Nå skal eg reflektere rundt forskjellige idéer til korleis plattformen potensielt kan forbedres av å aktivt bruke sin eigen geodata.
+
+To hovedkomponenter i dataplattformen er Databricks og ein intern datakatalog i form av ein webapp som vi har bygga for å styre søking og tilgangsstyring i dataene i Databricks.
+
+
+\section{Idé: Geografisk søk}
+Datakatalogen har eit primitivt søk der man kun kan søke i direkte tekst som beskriver eit datasett, som titler, tabellnavn og beskriveler.
+Siden nesten alle Kartverkets datasett inneheld geometri kan det gå ann å lage ein søkefunksjon der man oppgir ein geometri og så søker på alle datasett som overlapper med denne geometrien. Man kan oppgi input på forskjellige måter:
+\begin{itemize}
+    \item Interaktivt kart (med bakgrunn fra f.eks. OpenStreetMap) der man klikker for å velge eit punkt eller tegne eit polygon.
+    \item Søkefelt der man kan skrive inn eit stedsnavn, som blir brukt til å hente geometri for stedet (by, fylke, land, landemerke, etc.) fra ein database, som igjen blir brukt til å søke etter datasett.
+    \item Tekstboks der man kan lime inn ein geometri (WKB, GeoJSON) som man vil søke på.
+\end{itemize}
+Dette kan brukes i tilleg til eksisterende tekstsøk i tilfeller der man er interessert i data i eit spesielt område. Dersom eit slikt søk lages i den interne datakatalogen kan det potensielt også implementeres i Geonorge for eit større publikum.
+
+\subsection{Utfordring med forskjellige format på dataset}
+For at eit slikt geosøk skal kunne utføres må man ha ein generell tilgang til geometri for alle datasett som skal vere søkbare. Dei fleste datasett på dataplattformen er strukturerte tabeller med ei geometrikolonne, så det bør kunne la seg gjere. Men Databricks har ikkje alltid hatt innebygd støtte for geometrityper, så mange eldre datasett har geometri kun i form av ei stor tekstblob, medan nye datasett oftere har brukt Databricks sine geometrityper.
+Her må man lage ein generell funksjon som sjekker begge disse måtene å lagre geometri på.
+Siden alle produktteam er ansvarlige for sine egne er det også mulig at nokre team har strukturert sine data på andre måter, så det kan vere vanskelig å garantere at man klarer å lage eit generelt geosøk som klarer å inkludere alle datasett.
+
+\subsection{Hastighet}
+Å gjere ein full spørring direkte mot geometrien i datasettet i Databricks for å sjekke overlapp kan i teorien fungere, men vil sannsynligvis ta for lang til til å vere praktisk. Det man må gjere for at dette skal vere effektivt nok til å vere nyttig er å bruke forhåndsgenererte bounding boxes og ytre omrisser av geometrien per tabell. Her må vi utforske videre korleis Databricks håndterer dette, og det vil sannsynligvis kun fungere for datasett som bruker Databricks sine nye geometrityper.
+
+
+\section{Idé: Previews av datasett}
+Siden dei fleste datasett inneheld geometri er det mulig å generere previews som kan vises i datakatalogen ved siden av navn og beskrivelse. I teorien kunne man lage ein preview i form at eit interaktivt kart som viser all data i heile datasettet, men det vil sannsynligvis ikkje vere praktisk mulig av fleire grunner.
+
+\subsection{Størrelse}
+Mange datasett inneheld alt for mykje data til at det gir praktisk meining å returnere all geometrien i eit API-kall til frontenden og rendre denne. Det finnes  teknikker for å løyse slike problem, som å returnere kun eit begrensa uttdrag (f.eks. topp 100 rader) eller strømme data, men utfordringa her er at det er alle mulige slags datasett her, så det blir veldig komplisert å lage ein generell metode som fungerer for alle.
+
+I stedet for interaktiv preview kan ein løysning vere å forhåndsgenerere ei ferdigrendra bildefil for kvart enkelt datasett, slik at kun dette bildet treng å returneres til frontend. Det blir meir forutsigbart og sannsynligvis føre til raskere respons, siden Databricks er optimalisert for tunge transformasjoner og analyser, ikkje raske oppslag som ein preview i ein datakatalog helst treng.
+Vi kan lage ein funksjon i databricks som lager ei bildefil ut av ein generell geometri (med samme forbehold som i idéen som eit geografisk søk at det kan vanskelig å lage ein generell metode som vil fungere for alle datasett) og denne funksjonen kan kjøres i ein workflow kva gong man oppretter eller oppdaterer eit datasett.
+Evt. ei bildefil for eit datasett kan genereres on demand første gong katalogen etterspør ein preview, og så kan den caches for framtidig bruk, og markeres som stale når datasettet oppdateres.
+
+\subsection{Design}
+Siden vi her snakker om å lage ein generell preview for veldig mange forskjellige datasett vil det ikkje vere enkelt å lage eit design som ser bra ut for alle datasetta. Og om man går for ei ferdiggenerert bildefil så kan man ende med ei for stor tetthet av objekter til at det gir meining å vise i eit ferdig render.
+
+\subsection{Juridisk}
+Ikkje alle datasett er åpne. Det gjeld også internt i Kartverket. Ein åpen preview av all data ville forbipassere juridiske krav til tilgangsstyring.
+Dette gjer at bruk av faktisk data for previews ikkje vil vere mulig for mange datasett sjølv om dei tekniske utfordringene løyses.
+
+\subsection{Syntetisk preview med KI}
+Ei mulighet som kan potensielt kan løyse alle dei overnevnte utfordringene er å bruke KI til å generere ei syntetisk preview.
+Sjølv om mange datasett ikkje er åpne er likevel formatet (skjemaet) åpne. Vi kan formulere eit standard prompt som kan gjenbrukes for kvart datasett for å generere eit syntetisk preview som er på samme format som dei faktiske dataene. For eksempel:
+\begin{quote}
+    Create a preview for the dataset <catalog\_id>.<schema\_id>.<table\_id> in the form of a GeoJSON file. Create syntetic data to do this. Read the type/format of the geometry column of the table and strictly enforce the artificial data to follow the format of the geometry column, so that the artificial data is of the same type as the real data. Also read the description of the table and the metadata of the other columns to get context for a sensible layout of the artificial data. Create all the artifical data contained within a limited geographical area, f.ex. a square of 20 by 20 kilometres. You may use a larger or smaller area depending on the context you get from the description of the dataset, but avoid outlier objects that are far away from the others. The point is to create a representative and limited preview that should be viewed at a glance from a 400 by 400 pixels render. The preview should contain between 10 and 100 objects.
+\end{quote}
+Dette kan gjeres enten på forhånd eller on demand og så caches for kvart datasett. Viss man går for ei slik løysning er det viktig å tydelig forklare i datakatalogen at previewen kun viser syntetisk data for ein representasjon av typen data som finnes i datasettet.
+
+Eit slikt prompt kan lage previews med fornuftig mengde data og utforming/design, og løyse problemet med at det ikkje er realistisk å håndlage fine previews for dei over tusen tabellene som finnes i dataplattformen.
+
+Databricks har ein eigen KI 'Genie' som er tett integrert inni Databricks. Det vil vere naturlig å bruke Genie for denne problemstillinga siden den allereie lever samme sted som datasetta vi vil at den skal lese. Vi må sørge for at den har lesetilgang på metadata for alle datasetta, men at den ikkje har lesetilgang på sjølve datasetta som ikkje er åpne, slik at det juridiske er ivaretatt.
+
+
+\section{Avslutning}
+
+\subsection{Etikk og juridiske hensyn}
+Mine idéer bruker potensielt nesten alt av data i Kartverket. Som nevnt er det ikkje all data som er åpen, og eiendomsdata kan knyttes til personer, så der er det ekstra nøye at det ikkje blir laka utilsikta åpninger bare for å ha ein ekstra praktisk søkefunksjon.
+Viss man kun forholder seg til bounding boxes eller ytre omriss kan man unngå at noko stedfestes til den grad at det går utover personvern, men ein grundigere analyse bør nok gjennomføres her før ein slik avgjørelse kan tas.
+
+\subsection{Kompleksitet}
+Dei to hoveidéene eg har presentert, 'Geografisk søk' og 'Previews av datasett' har mange av dei samme utfordringene: Behovet for generalisering av mange forskjellige datasett. at Databricks ikkje er designa for raske oppslag, og at mange av datasetta ikkje er åpent tilgjengelige. Geosøket har ekstra kompleksitet i at man må utføre ein spørring mellom forskjellige geometrier for å sjekke om dei overlapper. Men om man får til dette så kan man ei grei ja/nei for om kvart enkelt datasett skal vere med i resultatet. Previewen har ekstra kompleksitet i at det kan bli veldig vanskelig å lage ein bra genererell visualisering som skal virke for mykje forskjellig. Man kan ende opp med noko som virker halveis ok for nokre datasett og dårlig for andre. Eg trur idéen om KI-genererte previews er enklest å få til, siden vi fjerner behovet for å lese all faktisk data.
+Mitt estimat, fra enklest til mest komplekst:
+\begin{enumerate}
+    \item Syntetisk preview med KI
+    \item Geografisk søk
+    \item Preview med ekte data
+\end{enumerate}
+
+\subsection{Bruk av KI i oppgåva}
+Eg har ikkje brukt KI som hjelp i denne oppgåva.
+Det ville ha vore nyttig å eksperimentere med KI-en Genie for å teste idéene mine i Databricks, men vi er dessverre foreløpig sterkt begrensa i bruk av denne pga. intern policy på KI-bruk.
+
+
+\end{document}

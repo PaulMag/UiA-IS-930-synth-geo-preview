@@ -6,3 +6,12 @@ __pycache__/
 *.qgz
 
 out/
+
+# LaTeX
+*.aux
+*.log
+*.out
+*.pdf
+*.toc
+# For word count
+report.txt

@@ -1,0 +1,112 @@
+﻿\documentclass[a4paper, 12pt]{article}
+
+\usepackage[norwegian]{babel}
+\usepackage{graphicx}
+\usepackage[utf8x]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{parskip}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, fit, backgrounds}
+\usepackage[hidelinks]{hyperref}
+
+\tikzset{
+    box/.style={draw, rounded corners, align=center, minimum height=1.1cm, text width=2.6cm, font=\small},
+    ai/.style={box, fill=blue!10},
+    tool/.style={box, fill=green!10},
+    data/.style={box, fill=gray!10},
+    flow/.style={-{Stealth[length=2.5mm]}, thick},
+}
+\renewcommand{\familydefault}{\sfdefault}
+\renewcommand{\baselinestretch}{1.3}
+
+\title{UiA - IS-930 - Prosjektoppgave}
+\author{Paul Magnus Sørensen-Clark}
+%\date{November 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\clearpage
+
+
+%-------------------------------------------------------------------------------
+\section{Problemstilling}
+Kartverket har ein dataplattform med eit stort tal veldig ulike datasett, dei fleste med geometri. Eg jobbar som utviklar på denne plattformen. Når mengda datasett er så stor kan det vere vanskeleg for brukarane å finne fram, og å vurdere om eit datasett er det dei leiter etter. I dag har datakatalogen berre tekst som titlar, tabellnamn og beskrivingar. Ein visuell preview ved sida av teksten kan gjere det lettare å sjå kva slags data eit datasett inneheld, og dermed å finne rett datasett raskare.
+
+Å lage previews av faktisk data er vanskeleg av fleire grunnar: Mange datasett er for store til å rendre, det er vanskeleg å lage eit design som passar for alle typar data, og mange datasett er ikkje opne. Eg har derfor valt å jobbe med idéen om syntetisk preview med KI, som eg presenterte i underveisoppgåva. Her er det berre skjemaet og metadata som blir brukt, ikkje faktiske data.
+
+Problemstillinga for oppgåva er:
+\begin{quote}
+    Kor godt kan KI lage ein syntetisk preview av eit geodatasett ut frå ein datakontrakt, slik at previewen viser kva slags data datasettet inneheld utan å bruke faktiske data?
+\end{quote}
+Som proof of concept lagar eg ein verktøykasse der KI skriv ein enkel spesifikasjon frå ein datakontrakt (Open Data Contract Standard), og eit fast program genererer, validerer og rendrar previewen.
+
+%-------------------------------------------------------------------------------
+\section{Løysingsskisse}
+Løysinga er delt i to: KI-en tolkar datakontrakten og skriv ein enkel spesifikasjon, og eit fast program lagar sjølve previewen. KI-en skriv aldri geometri eller datafiler direkte.
+
+Figur~\ref{fig:oversikt} viser heile flyten frå datakontrakt til preview i datakatalogen.
+
+\begin{figure}[h!tbp]
+    \centering
+    \begin{tikzpicture}[node distance=0.9cm]
+        \node[data] (kontrakt) {Datakontrakt\\(ODCS YAML)};
+        \node[ai, right=of kontrakt] (ki) {KI skriv\\spesifikasjon};
+        \node[data, right=of ki] (spec) {Scene-spec\\(YAML)};
+        \node[tool, below=of spec] (verktoy) {Verktøykasse\\(Python)};
+        \node[data, left=of verktoy] (preview) {Preview\\(bilete + fil)};
+        \node[tool, left=of preview] (katalog) {Datakatalog};
+        \draw[flow] (kontrakt) -- (ki);
+        \draw[flow] (ki) -- (spec);
+        \draw[flow] (spec) -- (verktoy);
+        \draw[flow] (verktoy) -- (preview);
+        \draw[flow] (preview) -- (katalog);
+    \end{tikzpicture}
+    \caption{Frå datakontrakt til preview i datakatalogen.}
+    \label{fig:oversikt}
+\end{figure}
+
+Figur~\ref{fig:verktoy} viser kva verktøykassa gjer med spesifikasjonen. Kvart steg er deterministisk, så same spesifikasjon og same seed gir same preview. Sjekkane samanliknar resultatet med datakontrakten, til dømes geometritype, koordinatsystem, dimensjonar og krav om at kolonnar ikkje kan vere tomme.
+
+\begin{figure}[h!tbp]
+    \centering
+    \begin{tikzpicture}[node distance=0.8cm]
+        \node[data] (spec) {Scene-spec\\+ kontrakt};
+        \node[tool, right=of spec] (gen) {Generer\\geometri};
+        \node[tool, right=of gen] (attr) {Lag\\attributtar};
+        \node[tool, below=of attr] (sjekk) {Valider mot\\kontrakten};
+        \node[data, left=of sjekk] (fil) {GeoPackage\\+ rapport};
+        \node[tool, left=of fil] (render) {Render\\til bilete};
+        \draw[flow] (spec) -- (gen);
+        \draw[flow] (gen) -- (attr);
+        \draw[flow] (attr) -- (sjekk);
+        \draw[flow] (sjekk) -- (fil);
+        \draw[flow] (fil) -- (render);
+    \end{tikzpicture}
+    \caption{Stega i verktøykassa.}
+    \label{fig:verktoy}
+\end{figure}
+
+Figur~\ref{fig:ansvar} viser arbeidsdelinga mellom KI og fast kode. KI-en får berre skjemaet og metadata, og vel til dømes type generator og kva slags verdiar attributtane skal ha. Alt som må vere nøyaktig, som koordinatsystem, geometritype og validering, ligg i det faste programmet.
+
+\begin{figure}[h!tbp]
+    \centering
+    \begin{tikzpicture}[node distance=0.6cm]
+        \node[ai, text width=5.2cm] (kiboks) {\textbf{KI}\\Les skjema og beskrivingar\\Vel generator og parametrar\\Vel døme på attributtverdiar};
+        \node[tool, text width=5.2cm, right=1.6cm of kiboks] (kode) {\textbf{Fast program}\\Lagar geometri og koordinatar\\Held geometritype og CRS\\Validerer og rendrar};
+        \draw[flow] (kiboks) -- node[above, font=\footnotesize] {spec} (kode);
+    \end{tikzpicture}
+    \caption{Arbeidsdeling mellom KI og fast kode.}
+    \label{fig:ansvar}
+\end{figure}
+
+%-------------------------------------------------------------------------------
+\section{Bruk av KI}
+
+%-------------------------------------------------------------------------------
+\section{Kilder}
+
+
+%-------------------------------------------------------------------------------
+\end{document}
