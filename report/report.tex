@@ -5,9 +5,14 @@
 \usepackage[utf8x]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{parskip}
+\usepackage[margin=3.0cm]{geometry}
 \usepackage{tikz}
 \usetikzlibrary{positioning, arrows.meta, fit, backgrounds}
 \usepackage[hidelinks]{hyperref}
+% Tillat linjeskift i URL-er også etter bindestrek
+\makeatletter
+\g@addto@macro\UrlBreaks{\do\-}
+\makeatother
 
 \tikzset{
     box/.style={draw, rounded corners, align=center, minimum height=1.1cm, text width=2.6cm, font=\small},
@@ -148,7 +153,8 @@ Verktøyet kan også kjøres for hånd. Repoet har ferdige eksempler på både k
 
 {\footnotesize
 \begin{verbatim}
-uv run generate --contract contracts/cadastral-parcels.yaml --spec specs/cadastral-parcels.scene.yaml --out out
+uv run generate --contract contracts/cadastral-parcels.yaml \
+    --spec specs/cadastral-parcels.scene.yaml --out out
 \end{verbatim}
 }
 
