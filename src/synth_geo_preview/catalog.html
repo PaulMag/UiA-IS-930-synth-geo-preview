@@ -29,6 +29,10 @@
   pre { background: #f4f5f7; padding: 8px; overflow: auto; font-size: 11px; max-height: 40vh; }
   #side li { word-break: break-all; }
   .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
+  .color-legend { background: rgba(255,255,255,.92); border: 1px solid #888; border-radius: 4px; padding: 5px 7px;
+                  min-width: 150px; font-size: 10px; color: #333; }
+  .color-legend .ramp { height: 10px; margin: 3px 0 1px; border: 1px solid #777; }
+  .color-legend .scale { display: flex; justify-content: space-between; }
   .stamp { position: absolute; z-index: 500; left: 54px; top: 10px; background: rgba(255,255,255,.9); border: 1px solid #999;
            border-radius: 4px; padding: 2px 8px; font-size: 12px; color: #444; }
   @media (max-width: 800px) { #content { flex-direction: column; } #side { max-width: none; border-left: 0; } }
@@ -56,6 +60,35 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", 
 let map = null, layerGroup = null;
 
 async function getJson(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ": " + r.status); return r.json(); }
+
+function colorFromMap(value, style) {
+  if (value === null || value === undefined || value === "") return "#d9d9d9";
+  const number = Number(value), colors = style.colors;
+  if (!Number.isFinite(number) || !colors || !colors.length) return "#d9d9d9";
+  const range = style.max - style.min;
+  const pos = (range === 0 ? 0 : Math.max(0, Math.min(1, (number - style.min) / range))) * (colors.length - 1);
+  const i = Math.floor(pos), fraction = pos - i;
+  const a = colors[i].match(/[0-9a-f]{2}/gi).map(v => parseInt(v, 16));
+  const b = colors[Math.min(i + 1, colors.length - 1)].match(/[0-9a-f]{2}/gi).map(v => parseInt(v, 16));
+  return "#" + a.map((v, k) => Math.round(v + (b[k] - v) * fraction).toString(16).padStart(2, "0")).join("");
+}
+
+function colorLegend(style) {
+  if (!style || !Array.isArray(style.colors) || !style.colors.length) return null;
+  const colors = style.colors.filter(c => /^#[0-9a-f]{6}$/i.test(c));
+  if (!colors.length) return null;
+  const stops = colors.map((c, i) => `${c} ${100 * i / Math.max(1, colors.length - 1)}%`).join(",");
+  const fmt = n => new Intl.NumberFormat(undefined, {maximumFractionDigits: 2}).format(n);
+  const control = L.control({position: "bottomleft"});
+  control.onAdd = () => {
+    const div = L.DomUtil.create("div", "color-legend");
+    div.innerHTML = `<b>${esc(style.color_by)}</b><div class="ramp" style="background:linear-gradient(to right,${stops})"></div>
+      <div class="scale"><span>${fmt(style.min)}</span><span>${fmt(style.max)}</span></div>`;
+    L.DomEvent.disableClickPropagation(div);
+    return div;
+  };
+  return control;
+}
 
 async function main() {
   const grid = document.getElementById("grid");
@@ -85,6 +118,7 @@ async function openDetail(id, r) {
   document.getElementById("title").textContent = r.name || id;
   if (!map) { map = L.map("map"); }
   if (layerGroup) { layerGroup.remove(); }
+  if (map._colorLegend) { map._colorLegend.remove(); map._colorLegend = null; }
   map.eachLayer(l => { if (l instanceof L.TileLayer) l.remove(); });
   setTimeout(() => map.invalidateSize(), 0);
 
@@ -92,14 +126,19 @@ async function openDetail(id, r) {
   const geo = await Promise.all((r.layers || []).map(async (l, i) => {
     const data = await getJson(`${id}/${l.file}`), color = COLORS[i % COLORS.length];
     const layer = L.geoJSON(data, {
-      style: f => f.geometry.type.includes("Point")
-        ? {color: "#fff", weight: 1, fillColor: color, fillOpacity: 1}
-        : {color, weight: 1.5, fillOpacity: .3},
+      style: f => {
+        if (f.geometry.type.includes("Point")) return {color: "#fff", weight: 1, fillColor: color, fillOpacity: 1};
+        const fill = l.style ? colorFromMap(f.properties[l.style.color_by], l.style) : color;
+        return {color: fill, weight: 1.5, fillColor: fill, fillOpacity: l.style ? .8 : .3};
+      },
       pointToLayer: (f, ll) => L.circleMarker(ll, {radius: 4}),
       onEachFeature: (f, lyr) => lyr.bindTooltip("<table>" + Object.entries(f.properties || {})
         .map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("") + "</table>", {sticky: true})
     });
-    overlays[`<span class="swatch" style="background:${color}"></span>${esc(l.name)}`] = layer;
+    const swatch = l.style
+      ? `background:linear-gradient(to right,${esc(l.style.colors[0])},${esc(l.style.colors[l.style.colors.length - 1])})`
+      : `background:${color}`;
+    overlays[`<span class="swatch" style="${swatch}"></span>${esc(l.name)}`] = layer;
     bounds.push(layer.getBounds());
     return layer;
   }));
@@ -114,6 +153,9 @@ async function openDetail(id, r) {
   map._ctl = L.control.layers({"No basemap": L.layerGroup().addTo(map),
     "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {attribution: "&copy; OpenStreetMap contributors", maxZoom: 19})},
     overlays, {collapsed: false}).addTo(map);
+  const styledLayer = (r.layers || []).find(l => l.style);
+  map._colorLegend = styledLayer && colorLegend(styledLayer.style);
+  if (map._colorLegend) map._colorLegend.addTo(map);
 
   let contract = "";
   try { contract = await (await fetch(`${id}/contract.yaml`)).text(); } catch (e) {}

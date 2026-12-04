@@ -28,6 +28,7 @@ contracts/<id>.yaml  --(you read)-->  specs/<id>.scene.yaml  --(uv run generate)
    If the contract's CRS has a limited area of use (for example EPSG:28992 = Netherlands, EPSG:25832 = Central
    Europe/Norway south), the centre must be inside it.
 3. **Pick a generator per table** and **a rule for every geometry column** (see [reference.md](./reference.md)).
+   For regular gridded counts or densities, use `grid_cells`; set its cell size and dimensions so there are 10–100 cells, then use `scaled_entity_field` to map the generator's normalized spatial intensity to a plausible synthetic count/density range. Add `render.color_by` for a sequential colour map so the spatial variation is visible.
 4. **Write an attribute rule for every non-geometry column**, using values that are realistic for the
    description (real-sounding names, plausible ranges, sensible dates). See [reference.md](./reference.md).
 5. **Save** the spec as `specs/<contract id>.scene.yaml`.
@@ -88,6 +89,26 @@ tables:
       <column>: {type: from_list, values: [...]}
 ```
 
+For a gridded count or density contract, the table can instead use this pattern:
+
+```yaml
+tables:
+  <table name>:
+    generator: grid_cells
+    params: {rows: 10, columns: 10, cell_size_m: 1000, hotspots: 2, spread_m: 2500}
+    geometry:
+      <polygon column>: {from: entity}
+    attributes:
+      <cell id>: {type: pattern, pattern: "CELL-{row:02d}-{column:02d}"}
+      <count or density column>: {type: scaled_entity_field, field: intensity, range: [1, 3000], decimals: 0}
+    render: {color_by: <count or density column>, palette: YlOrRd}
+```
+
+`rows * columns` must be between 10 and 100. The cells are snapped to the polygon geometry's projected, metre-based
+CRS grid, so leave margin in `scene.extent_m` for the aligned grid to fit. `grid_cells` creates a synthetic hotspot
+pattern, not a reconstruction of actual counts; choose a plausible numeric range from the contract and describe
+the invented preview honestly.
+
 ## Choosing `fractal_dimension` (partition_areas)
 
 Always put `fractal_dimension` in the `params` of a `partition_areas` table. It controls how jagged the borders are
@@ -108,6 +129,7 @@ Mention the choice and why in `scene.description`.
 | `contracts/cadastral-parcels.yaml` | `specs/cadastral-parcels.scene.yaml` | polygons + derived centroid point |
 | `contracts/species-observations.yaml` | `specs/species-observations.scene.yaml` | several tables, polygons, scattered points, a non-spatial table, `lookup_within` |
 | `contracts/flight-trajectories.yaml` | `specs/flight-trajectories.scene.yaml` | 3D lines, `geography` columns |
+| `contracts/norway-population-grid.yaml` | `specs/norway-population-grid.scene.yaml` | aligned grid cells with scaled counts and a colour map |
 
 Read the example closest to your contract before writing a new spec. Full option lists are in
 [reference.md](./reference.md).

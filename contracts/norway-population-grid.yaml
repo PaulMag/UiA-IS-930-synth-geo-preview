@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: norway-population-grid
+name: Norway Population Grid
+schema:
+  - name: population_grid
+    physicalName: norway_population_grid_1km
+    description: "Population counts aggregated to inhabited 1 km² statistical grid cells in Norway."
+    properties:
+      - name: cell_id
+        logicalType: string
+        primaryKey: true
+        required: true
+        description: "Unique identifier for the 1 km² statistical grid cell."
+      - name: population_count
+        logicalType: integer
+        required: true
+        description: "Number of usual residents assigned to the grid cell on the reference date. Only inhabited cells are included."
+      - name: reference_date
+        logicalType: date
+        required: true
+        description: "Date for which the population count is reported."
+      - name: cell_geometry
+        logicalType: geometry
+        required: true
+        description: "Polygon representing the 1 km² cell in the ETRS89-LAEA Europe statistical grid."
+        logicalTypeOptions:
+          subType: Polygon
+          crs: EPSG:3035
+          dimensions: 2
+          encoding: wkb

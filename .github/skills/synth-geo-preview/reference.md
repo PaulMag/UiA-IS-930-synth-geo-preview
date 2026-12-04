@@ -14,15 +14,18 @@ spacing for `geography` columns.
 | `partition_areas` | Polygons that tile the whole window with shared borders (no gaps or overlaps): countries, counties, municipalities, districts, zones | `splits` (required): list, e.g. `[3, 4]` = 3 regions each split into 4 = 12 polygons; `jitter_m` (default 0) moves the corners, keep it well below the cell size; `fractal_dimension` (default 1.15, range 1.0–1.2): roughness of the borders, 1.0 = straight lines; `vertex_spacing_m` (default extent/400): finest detail of the borders; `first_axis`: `x` or `y` (default `x`) |
 | `block_subdivision` | Polygons: street blocks cut into small irregular parcels (cadastral parcels, buildings, plots) | `columns` (3), `rows` (3), `road_width_m` (12), `jitter_m` (10), `parcels_per_block` `[3, 6]`, `front_back_split_prob` (0.5) |
 | `scatter_points` | Points in Gaussian clusters (observations, sensors, incidents, addresses) | `count` (required), `clusters` (4), `spread_m` (6 % of extent), `margin_m`, `min_separation_m` (0) |
+| `grid_cells` | CRS-aligned square polygon cells for gridded counts or densities | `rows` (8), `columns` (8), `cell_size_m` (0.8 × extent / max(rows, columns)), `hotspots` (1), `spread_m` (20 % of extent); needs a projected metre-based polygon CRS, and the complete grid must fit inside the scene |
 | `flight_tracks` | 3D LineStrings (Z) around an airport | see `specs/flight-trajectories.scene.yaml` |
 | `rows` | Records without geometry (lookup tables, non-spatial tables) | `count` (required) |
 
-Record count = number of entities the generator makes (for `partition_areas` the product of `splits`,
-for `block_subdivision` it depends on the parameters, so check the result). It must be 10-100.
+Record count = number of entities the generator makes (for `partition_areas` the product of `splits`, for
+`grid_cells` it is `rows * columns`, and for `block_subdivision` it depends on the parameters, so check the result).
+It must be 10-100.
 
 Generators also expose structural fields that attribute rules can read with `entity_field`:
 `partition_areas`: `path` (e.g. `"2.3"`), `level1`, `level2`, ...; `block_subdivision`: `block`;
-`scatter_points`: `cluster`; `flight_tracks`: `id`, `kind`.
+`scatter_points`: `cluster`; `grid_cells`: `row`, `column`, `intensity` (normalized 0–1, higher near synthetic
+hotspots); `flight_tracks`: `id`, `kind`.
 
 Need a generator that does not exist (for example lines for roads, or point-in-polygon layouts)? Say so; do not
 fake it with the wrong geometry type.
@@ -60,8 +63,12 @@ null), but **never on `required` columns**. Columns without a rule get a generic
 | `boolean` | `p` (0.5) | |
 | `random_string` | `length` (6), `alphabet` | |
 | `entity_field` | `field`: a structural field of the generator | `{type: entity_field, field: level1}` |
+| `scaled_entity_field` | `field` (`intensity` from `grid_cells`), `range: [lo, hi]`, `decimals` (0) | `{type: scaled_entity_field, field: intensity, range: [1, 3000], decimals: 0}`: scale normalized grid intensity to a synthetic count or density range |
 | `geometry_measure` | `of`: an entity-sourced geometry column; `measure`: `area` or `length`; `unit`: `m2`, `ha`, `km2` (area) or `m`, `km` (length); `decimals` (3) | `{type: geometry_measure, of: boundary, measure: area, unit: km2}`: use it for any column that is an area or length of the geometry, so the value matches the drawn shape |
 | `lookup_within` | `table`, `geometry`, `of`, `field` | copies `field` from the record of an **earlier** table whose `geometry` polygon contains this record's point `of` |
+
+Tables may optionally configure a numeric polygon colour map with `render: {color_by: <numeric column>, palette: <matplotlib colormap>}`.
+The default palette is `YlOrRd`; use a sequential palette for counts and densities.
 
 Tips for plausible data:
 - Derive values from the contract's descriptions: units, domains, enumerations, formats (IDs, codes, dates).

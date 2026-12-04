@@ -316,9 +316,52 @@ def entity(geoms=None, **fields):
 # ----------------------------------------------------------------------------- generators (local metric frame)
 
 class Ctx:
-    def __init__(self, rng, scene, params, table):
-        self.rng, self.scene, self.params, self.table = rng, scene, params or {}, table
+    def __init__(self, rng, scene, params, table, grid_crs=None):
+        self.rng, self.scene, self.params, self.table, self.grid_crs = rng, scene, params or {}, table, grid_crs
         self.half = scene.half
+
+
+def gen_grid_cells(c):
+    """Create CRS-aligned square grid cells with a normalized spatial intensity for counts or densities."""
+    p, rng, sc = c.params, c.rng, c.scene
+    rows, columns = int(p.get("rows", 8)), int(p.get("columns", 8))
+    cell_size = float(p.get("cell_size_m", sc.extent / max(rows, columns) * 0.8))
+    hotspots = int(p.get("hotspots", 1))
+    spread = float(p.get("spread_m", sc.extent * 0.2))
+    if rows < 1 or columns < 1 or cell_size <= 0 or hotspots < 1 or spread <= 0:
+        raise SpecError("grid_cells: rows, columns, cell_size_m, hotspots and spread_m must be positive")
+    if not c.grid_crs:
+        raise SpecError("grid_cells: needs an entity-sourced polygon geometry column with a projected CRS")
+    crs = CRS.from_user_input(c.grid_crs)
+    if not crs.is_projected or any(abs(axis.unit_conversion_factor - 1) > 1e-9 for axis in crs.axis_info[:2]):
+        raise SpecError("grid_cells: cell_size_m requires a projected CRS with metre units")
+
+    to_grid, from_grid = sc.ct_to(crs), sc.ct_from(crs)
+    cx, cy = to_grid.transform(0, 0)
+    col0 = round(cx / cell_size - columns / 2)
+    row0 = round(cy / cell_size - rows / 2)
+    centers = [(rng.uniform(-sc.half * 0.5, sc.half * 0.5),
+                rng.uniform(-sc.half * 0.5, sc.half * 0.5), rng.uniform(0.5, 1.0))
+               for _ in range(hotspots)]
+    cells = []
+    for row in range(rows):
+        for column in range(columns):
+            x0, y0 = (col0 + column) * cell_size, (row0 + row) * cell_size
+            native = poly([(x0, y0), (x0 + cell_size, y0),
+                           (x0 + cell_size, y0 + cell_size), (x0, y0 + cell_size)])
+            geom = rgp.transform_geom(native, from_grid)
+            if any(abs(x) > c.half + 1e-6 or abs(y) > c.half + 1e-6
+                   for path in iter_paths(geom) for x, y, *_ in path):
+                raise SpecError("grid_cells: grid does not fit scene window; increase extent_m or reduce the grid")
+            x, y = geom.centroid.x, geom.centroid.y
+            score = sum(weight * math.exp(-((x - hx) ** 2 + (y - hy) ** 2) / (2 * spread ** 2))
+                        for hx, hy, weight in centers) + rng.uniform(0, 0.02)
+            cells.append((geom, row + 1, column + 1, score))
+
+    lo, hi = min(cell[3] for cell in cells), max(cell[3] for cell in cells)
+    span = hi - lo or 1.0
+    return [entity({"main": geom}, row=row, column=column, intensity=(score - lo) / span)
+            for geom, row, column, score in cells]
 
 
 def gen_block_subdivision(c):
@@ -477,7 +520,8 @@ def gen_flight_tracks(c):
 
 
 GENERATORS = {"block_subdivision": gen_block_subdivision, "partition_areas": gen_partition_areas,
-              "scatter_points": gen_scatter_points, "flight_tracks": gen_flight_tracks, "rows": gen_rows}
+              "scatter_points": gen_scatter_points, "flight_tracks": gen_flight_tracks, "rows": gen_rows,
+              "grid_cells": gen_grid_cells}
 
 
 # ----------------------------------------------------------------------------- derivations between geometries
@@ -531,7 +575,7 @@ AUTO_RULES = {"string": lambda n: {"type": "pattern", "pattern": n + "-{seq:04d}
               "date": lambda n: {"type": "date_range", "range": ["2026-01-01", "2026-12-31"]},
               "timestamp": lambda n: {"type": "date_range", "range": ["2026-01-01", "2026-12-31"]}}
 ATTR_TYPES = {"constant", "choice", "from_list", "pattern", "int_range", "float_range", "date_range", "boolean",
-              "random_string", "entity_field", "lookup_within", "geometry_measure"}
+              "random_string", "entity_field", "scaled_entity_field", "lookup_within", "geometry_measure"}
 # measure -> (function on the metric local-frame geometry, {unit: divisor from metres / square metres})
 MEASURES = {"area": (lambda g: g.area, {"m2": 1, "ha": 1e4, "km2": 1e6}),
             "length": (lambda g: g.length, {"m": 1, "km": 1e3})}
@@ -564,6 +608,11 @@ def attr_value(rule, env):
         return "".join(rng.choices(rule.get("alphabet", string.ascii_uppercase + string.digits), k=rule.get("length", 6)))
     if t == "entity_field":
         return env["fields"][rule["field"]]
+    if t == "scaled_entity_field":
+        lo, hi = rule["range"]
+        value = lo + (hi - lo) * env["fields"][rule["field"]]
+        decimals = rule.get("decimals", 0)
+        return int(round(value)) if decimals == 0 else round(value, decimals)
     if t == "geometry_measure":
         m = MEASURES[rule["measure"]]
         return round(m[0](env["local"][rule["of"]]) / m[1][rule["unit"]], rule.get("decimals", 3))
@@ -605,6 +654,16 @@ def check_spec(spec, contract, tables):
         if ts.get("generator") not in GENERATORS:
             errs.append(f"{tname}: unknown generator {ts.get('generator')!r} (have {sorted(GENERATORS)})")
         rules = ts.get("geometry") or {}
+        if ts.get("generator") == "grid_cells":
+            sources = [n for n, r in rules.items() if r.get("from") == "entity" and n in geo]
+            if not sources:
+                errs.append(f"{tname}: grid_cells needs an entity-sourced polygon geometry")
+            else:
+                try:
+                    if geo_opts(props[sources[0]])["type"] not in ("Polygon", "MultiPolygon"):
+                        errs.append(f"{tname}: grid_cells produces polygon cells and needs a Polygon geometry column")
+                except SpecError:
+                    pass
         for n, p in geo.items():
             if n not in rules:
                 errs.append(f"{tname}.{n}: geometry property has no rule in spec (every geometry must be shown)")
@@ -648,8 +707,32 @@ def check_spec(spec, contract, tables):
                 errs.append(f"{tname}.{n}: geometry_measure needs 'of' (an entity-sourced geometry), "
                             f"'measure' {sorted(MEASURES)} and a matching 'unit' "
                             f"{ {k: sorted(v[1]) for k, v in MEASURES.items()} }")
-            elif r.get("null_prob") and props[n].get("required"):
+            elif r["type"] == "scaled_entity_field":
+                value_range = r.get("range")
+                if (ts.get("generator") != "grid_cells" or r.get("field") != "intensity"
+                        or not isinstance(value_range, list) or len(value_range) != 2
+                        or not all(isinstance(v, (int, float)) for v in value_range)
+                        or value_range[0] > value_range[1]
+                        or props.get(n, {}).get("logicalType") not in ("integer", "number", "decimal", "float", "double")
+                        or int(r.get("decimals", 0)) < 0):
+                    errs.append(f"{tname}.{n}: scaled_entity_field needs grid_cells intensity, a numeric "
+                                "property and an ordered numeric range")
+            if n in props and n not in geo and r.get("null_prob") and props[n].get("required"):
                 errs.append(f"{tname}.{n}: null_prob on a required property")
+        style = ts.get("render") or {}
+        if not isinstance(style, dict):
+            errs.append(f"{tname}: render must be a mapping")
+            style = {}
+        if style:
+            color_by = style.get("color_by")
+            if (color_by not in props or is_geo(props[color_by])
+                    or props[color_by].get("logicalType") not in ("integer", "number", "decimal", "float", "double")):
+                errs.append(f"{tname}: render.color_by must name a numeric property")
+            if style.get("palette", "YlOrRd") not in rgp.COLORMAPS:
+                errs.append(f"{tname}: unknown render.palette {style.get('palette')!r}")
+            if not any((p.get("logicalTypeOptions") or {}).get("subType", "").lower()
+                       in ("polygon", "multipolygon") for p in geo.values()):
+                errs.append(f"{tname}: render.color_by requires a polygon geometry")
         warns += [f"{tname}.{n}: no attribute rule; using a generic default" for n, p in props.items()
                   if n not in geo and n not in attrs]
         seen.append(tname)
@@ -664,9 +747,11 @@ def build(spec, tables, scene):
     for tname, ts in spec["tables"].items():
         T = tables[tname]
         rng = random.Random(f"{seed}:{tname}")
-        ents = GENERATORS[ts["generator"]](Ctx(rng, scene, ts.get("params"), tname))
         geo = {n: p for n, p in T["props"].items() if is_geo(p)}
         rules = ts.get("geometry") or {}
+        grid_crs = next((geo_opts(T["props"][n])["crs"] for n, r in rules.items()
+                         if r.get("from") == "entity"), None)
+        ents = GENERATORS[ts["generator"]](Ctx(rng, scene, ts.get("params"), tname, grid_crs))
         attrs = dict(ts.get("attributes") or {})
         for n, p in T["props"].items():
             if n not in geo and n not in attrs:
@@ -889,7 +974,20 @@ def main():
         files += web_files
 
     png = os.path.join(outdir, "preview.png")
-    rgp.render(rgp.read_layers(gpkg), png, args.size, 0.05, len(spatial_names) > 1, "white",
+    styles, web_styles = {}, {}
+    for tname, ts in spec["tables"].items():
+        if ts.get("render"):
+            T = tables[tname]
+            style = ts["render"]
+            values = [record["values"][style["color_by"]] for record in built[tname]["records"]]
+            web_style = rgp.color_map_style(values, style["color_by"], style.get("palette", "YlOrRd"))
+            for n, p in T["props"].items():
+                if is_geo(p) and geo_opts(p)["type"] in ("Polygon", "MultiPolygon"):
+                    name = layer_name(T, n)
+                    styles[name] = style
+                    if web_style:
+                        web_styles[name] = web_style
+    rgp.render(rgp.read_layers(gpkg, styles=styles), png, args.size, 0.05, len(spatial_names) > 1, "white",
                spec.get("label", "Synthetic preview"), rgp.is_geographic(gpkg))
     files.append(png)
     shutil.copyfile(args.contract, os.path.join(outdir, "contract.yaml"))
@@ -902,7 +1000,8 @@ def main():
               "generator": f"synth-preview {VERSION}", "spec_sha256": spec_hash,
               "seed": spec.get("seed"), "warnings": warns, "checks": [{"status": s, "check": m} for s, m in results],
               "records": {t: len(b["records"]) for t, b in built.items()},
-              "layers": [{"name": n, "file": os.path.relpath(f, outdir).replace(os.sep, "/")}
+              "layers": [{"name": n, "file": os.path.relpath(f, outdir).replace(os.sep, "/"),
+                          **({"style": web_styles[n]} if n in web_styles else {})}
                          for n, f in zip(spatial_names, web_files)],
               "files": [os.path.relpath(f, outdir).replace(os.sep, "/") for f in files] + ["report.json"]}
     with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as f:
