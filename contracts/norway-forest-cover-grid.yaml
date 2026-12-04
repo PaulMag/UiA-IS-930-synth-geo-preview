@@ -1,0 +1,31 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: norway-forest-cover-grid
+name: Norway Forest Cover Grid
+schema:
+  - name: forest_cover_grid
+    physicalName: norway_forest_cover_grid_1km
+    description: "Synthetic example of forest cover summarized on 1 km² statistical grid cells in Norway."
+    properties:
+      - name: cell_name
+        logicalType: string
+        primaryKey: true
+        required: true
+        description: "Unique identifier for the 1 km² statistical grid cell."
+      - name: forest_cover_fraction
+        logicalType: number
+        required: true
+        description: "Fraction of the grid cell's total area classified as forest, from 0 (none) to 1 (all)."
+      - name: reference_dato
+        logicalType: date
+        required: true
+        description: "Date for which forest cover is reported."
+      - name: grid_cell_geometry
+        logicalType: geometry
+        required: true
+        description: "Polygon representing the 1 km² cell in the ETRS89-LAEA Europe statistical grid."
+        logicalTypeOptions:
+          subType: Polygon
+          crs: EPSG:3035
+          dimensions: 2
+          encoding: wkb
