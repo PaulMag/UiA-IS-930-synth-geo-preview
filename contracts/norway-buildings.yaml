@@ -1,0 +1,34 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: norway-buildings
+name: Norway Buildings
+schema:
+  - name: buildings
+    physicalName: norway_buildings
+    description: "Building locations and registered building types in Norway."
+    properties:
+      - name: street_address
+        logicalType: string
+        required: true
+        description: "Street address associated with the building."
+      - name: county_name
+        logicalType: string
+        required: true
+        description: "Name of the Norwegian county containing the building."
+      - name: municipality_name
+        logicalType: string
+        required: true
+        description: "Name of the Norwegian municipality containing the building."
+      - name: building_location
+        logicalType: geometry
+        required: true
+        description: "Building location point in ETRS89 / UTM zone 33N."
+        logicalTypeOptions:
+          subType: Point
+          crs: EPSG:25833
+          dimensions: 2
+          encoding: wkb
+      - name: building_type_code
+        logicalType: string
+        required: true
+        description: "Three-digit Norwegian building-type classification code used in the Matrikkel."

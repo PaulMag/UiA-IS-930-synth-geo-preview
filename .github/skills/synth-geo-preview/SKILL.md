@@ -29,6 +29,9 @@ contracts/<id>.yaml  --(you read)-->  specs/<id>.scene.yaml  --(uv run generate)
    Europe/Norway south), the centre must be inside it.
 3. **Pick a generator per table** and **a rule for every geometry column** (see [reference.md](./reference.md)).
    For regular gridded counts or densities, use `grid_cells`; set its cell size and dimensions so there are 10–100 cells, then use `scaled_entity_field` to map the generator's normalized spatial intensity to a plausible synthetic count/density range. Add `render.color_by` for a sequential colour map so the spatial variation is visible.
+   For point datasets classified into groups, use `classified_points` with a `groups` list and optional weights, map its
+   `group` structural field to the contract's category/code attribute, and set `render.color_by` to that property with
+   a discrete palette such as `tab10`. Categorical point colours and a category legend are shown in both previews.
 4. **Write an attribute rule for every non-geometry column**, using values that are realistic for the
    description (real-sounding names, plausible ranges, sensible dates). See [reference.md](./reference.md).
 5. **Save** the spec as `specs/<contract id>.scene.yaml`.
@@ -130,6 +133,7 @@ Mention the choice and why in `scene.description`.
 | `contracts/species-observations.yaml` | `specs/species-observations.scene.yaml` | several tables, polygons, scattered points, a non-spatial table, `lookup_within` |
 | `contracts/flight-trajectories.yaml` | `specs/flight-trajectories.scene.yaml` | 3D lines, `geography` columns |
 | `contracts/norway-population-grid.yaml` | `specs/norway-population-grid.scene.yaml` | aligned grid cells with scaled counts and a colour map |
+| `contracts/norway-buildings.yaml` | `specs/norway-buildings.scene.yaml` | point buildings, categorical code colours and hover attributes |
 
 Read the example closest to your contract before writing a new spec. Full option lists are in
 [reference.md](./reference.md).

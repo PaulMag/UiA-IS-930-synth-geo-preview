@@ -33,6 +33,7 @@
                   min-width: 150px; font-size: 10px; color: #333; }
   .color-legend .ramp { height: 10px; margin: 3px 0 1px; border: 1px solid #777; }
   .color-legend .scale { display: flex; justify-content: space-between; }
+  .color-legend .category { white-space: nowrap; }
   .stamp { position: absolute; z-index: 500; left: 54px; top: 10px; background: rgba(255,255,255,.9); border: 1px solid #999;
            border-radius: 4px; padding: 2px 8px; font-size: 12px; color: #444; }
   @media (max-width: 800px) { #content { flex-direction: column; } #side { max-width: none; border-left: 0; } }
@@ -73,7 +74,24 @@ function colorFromMap(value, style) {
   return "#" + a.map((v, k) => Math.round(v + (b[k] - v) * fraction).toString(16).padStart(2, "0")).join("");
 }
 
+function colorFromCategory(value, style) {
+  const category = (style.categories || []).find(c => String(c.value) === String(value));
+  return category ? category.color : "#d9d9d9";
+}
+
 function colorLegend(style) {
+  if (style && style.type === "categorical" && Array.isArray(style.categories)) {
+    const control = L.control({position: "bottomleft"});
+    control.onAdd = () => {
+      const div = L.DomUtil.create("div", "color-legend");
+      div.innerHTML = `<b>${esc(style.color_by)}</b>` + style.categories.map(c =>
+        `<div class="category"><span class="swatch" style="background:${esc(c.color)}"></span>${esc(c.value)}</div>`
+      ).join("");
+      L.DomEvent.disableClickPropagation(div);
+      return div;
+    };
+    return control;
+  }
   if (!style || !Array.isArray(style.colors) || !style.colors.length) return null;
   const colors = style.colors.filter(c => /^#[0-9a-f]{6}$/i.test(c));
   if (!colors.length) return null;
@@ -127,7 +145,11 @@ async function openDetail(id, r) {
     const data = await getJson(`${id}/${l.file}`), color = COLORS[i % COLORS.length];
     const layer = L.geoJSON(data, {
       style: f => {
-        if (f.geometry.type.includes("Point")) return {color: "#fff", weight: 1, fillColor: color, fillOpacity: 1};
+        if (f.geometry.type.includes("Point")) {
+          const fill = l.style && l.style.type === "categorical"
+            ? colorFromCategory(f.properties[l.style.color_by], l.style) : color;
+          return {color: "#fff", weight: 1, fillColor: fill, fillOpacity: 1};
+        }
         const fill = l.style ? colorFromMap(f.properties[l.style.color_by], l.style) : color;
         return {color: fill, weight: 1.5, fillColor: fill, fillOpacity: l.style ? .8 : .3};
       },
@@ -135,9 +157,10 @@ async function openDetail(id, r) {
       onEachFeature: (f, lyr) => lyr.bindTooltip("<table>" + Object.entries(f.properties || {})
         .map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("") + "</table>", {sticky: true})
     });
-    const swatch = l.style
-      ? `background:linear-gradient(to right,${esc(l.style.colors[0])},${esc(l.style.colors[l.style.colors.length - 1])})`
-      : `background:${color}`;
+    const swatch = l.style && l.style.type === "categorical"
+      ? `background:${esc(l.style.categories[0].color)}`
+      : l.style ? `background:linear-gradient(to right,${esc(l.style.colors[0])},${esc(l.style.colors[l.style.colors.length - 1])})`
+        : `background:${color}`;
     overlays[`<span class="swatch" style="${swatch}"></span>${esc(l.name)}`] = layer;
     bounds.push(layer.getBounds());
     return layer;

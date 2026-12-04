@@ -423,16 +423,54 @@ def gen_scatter_points(c):
     spread = float(p.get("spread_m", c.scene.extent * 0.06))
     margin, min_sep = float(p.get("margin_m", spread)), float(p.get("min_separation_m", 0))
     centers = [(rng.uniform(-h + margin, h - margin), rng.uniform(-h + margin, h - margin)) for _ in range(k)]
-    pts, tries = [], 0
-    while len(pts) < count:
-        tries += 1
-        if tries > count * 500:
-            raise SpecError("scatter_points: cannot place points; reduce min_separation_m or count")
-        ci = rng.randrange(k)
-        x, y = rng.gauss(centers[ci][0], spread), rng.gauss(centers[ci][1], spread)
-        if abs(x) < h - 1 and abs(y) < h - 1 and all(math.hypot(x - a, y - b) >= min_sep for a, b, _ in pts):
-            pts.append((x, y, ci + 1))
+    pts = place_clustered_points(c, count, centers, spread, min_sep, "scatter_points")
     return [entity({"main": point(x, y)}, cluster=ci) for x, y, ci in pts]
+
+
+def place_clustered_points(c, count, centers, spread, min_sep, generator, cluster_ids=None):
+    """Place points around supplied metric-frame centers, enforcing bounds and separation."""
+    h, rng = c.half, c.rng
+    pts, tries = [], 0
+    for i in range(count):
+        while tries < count * 500:
+            tries += 1
+            ci = cluster_ids[i] if cluster_ids is not None else rng.randrange(len(centers))
+            x, y = rng.gauss(centers[ci][0], spread), rng.gauss(centers[ci][1], spread)
+            if (abs(x) < h - 1 and abs(y) < h - 1
+                    and all(math.hypot(x - a, y - b) >= min_sep for a, b, _ in pts)):
+                pts.append((x, y, ci + 1))
+                break
+        else:
+            raise SpecError(f"{generator}: cannot place points; reduce min_separation_m or count")
+    return pts
+
+
+def gen_classified_points(c):
+    """Place points in spatial clusters, one per classification group."""
+    p, rng, h = c.params, c.rng, c.half
+    groups = p.get("groups")
+    count = int(p["count"])
+    spread = float(p.get("spread_m", c.scene.extent * 0.03))
+    margin = float(p.get("margin_m", spread))
+    min_sep = float(p.get("min_separation_m", 0))
+    if (not isinstance(groups, list) or not groups
+            or any(not isinstance(group, (str, int, float, bool)) for group in groups)):
+        raise SpecError("classified_points: groups must be a non-empty list of unique values")
+    if len(set(groups)) != len(groups):
+        raise SpecError("classified_points: groups must be a non-empty list of unique values")
+    weights = p.get("weights", [1] * len(groups))
+    if (count < 1 or spread <= 0 or margin < 0 or margin >= h or min_sep < 0
+            or not isinstance(weights, list) or len(weights) != len(groups)
+            or any(not isinstance(w, (int, float)) or not math.isfinite(w) or w <= 0 for w in weights)):
+        raise SpecError("classified_points: positive count and spread, valid margin/separation, and one positive "
+                        "weight per group are required")
+    centers = [(rng.uniform(-h + margin, h - margin), rng.uniform(-h + margin, h - margin))
+               for _ in groups]
+    assigned = list(range(len(groups))) if count >= len(groups) else []
+    assigned.extend(rng.choices(range(len(groups)), weights=weights, k=count - len(assigned)))
+    rng.shuffle(assigned)
+    points = place_clustered_points(c, count, centers, spread, min_sep, "classified_points", assigned)
+    return [entity({"main": point(x, y)}, group=groups[ci - 1]) for x, y, ci in points]
 
 
 def gen_rows(c):
@@ -520,8 +558,8 @@ def gen_flight_tracks(c):
 
 
 GENERATORS = {"block_subdivision": gen_block_subdivision, "partition_areas": gen_partition_areas,
-              "scatter_points": gen_scatter_points, "flight_tracks": gen_flight_tracks, "rows": gen_rows,
-              "grid_cells": gen_grid_cells}
+              "scatter_points": gen_scatter_points, "classified_points": gen_classified_points,
+              "flight_tracks": gen_flight_tracks, "rows": gen_rows, "grid_cells": gen_grid_cells}
 
 
 # ----------------------------------------------------------------------------- derivations between geometries
@@ -725,14 +763,18 @@ def check_spec(spec, contract, tables):
             style = {}
         if style:
             color_by = style.get("color_by")
-            if (color_by not in props or is_geo(props[color_by])
-                    or props[color_by].get("logicalType") not in ("integer", "number", "decimal", "float", "double")):
-                errs.append(f"{tname}: render.color_by must name a numeric property")
+            value_type = props.get(color_by, {}).get("logicalType")
+            numeric = value_type in ("integer", "number", "decimal", "float", "double")
+            categorical = value_type in ("string", "boolean")
+            if color_by not in props or is_geo(props[color_by]) or not (numeric or categorical):
+                errs.append(f"{tname}: render.color_by must name a numeric or categorical property")
             if style.get("palette", "YlOrRd") not in rgp.COLORMAPS:
                 errs.append(f"{tname}: unknown render.palette {style.get('palette')!r}")
+            expected_types = ("polygon", "multipolygon") if numeric else ("point", "multipoint")
             if not any((p.get("logicalTypeOptions") or {}).get("subType", "").lower()
-                       in ("polygon", "multipolygon") for p in geo.values()):
-                errs.append(f"{tname}: render.color_by requires a polygon geometry")
+                       in expected_types for p in geo.values()):
+                geometry_kind = "polygon" if numeric else "point"
+                errs.append(f"{tname}: render.color_by for {value_type} properties requires a {geometry_kind} geometry")
         warns += [f"{tname}.{n}: no attribute rule; using a generic default" for n, p in props.items()
                   if n not in geo and n not in attrs]
         seen.append(tname)
@@ -980,12 +1022,18 @@ def main():
             T = tables[tname]
             style = ts["render"]
             values = [record["values"][style["color_by"]] for record in built[tname]["records"]]
-            web_style = rgp.color_map_style(values, style["color_by"], style.get("palette", "YlOrRd"))
+            value_type = T["props"][style["color_by"]].get("logicalType")
+            if value_type in ("integer", "number", "decimal", "float", "double"):
+                web_style = rgp.color_map_style(values, style["color_by"], style.get("palette", "YlOrRd"))
+                geometry_types = ("Polygon", "MultiPolygon")
+            else:
+                web_style = rgp.categorical_color_style(values, style["color_by"], style.get("palette", "tab10"))
+                geometry_types = ("Point", "MultiPoint")
             for n, p in T["props"].items():
-                if is_geo(p) and geo_opts(p)["type"] in ("Polygon", "MultiPolygon"):
+                if is_geo(p) and geo_opts(p)["type"] in geometry_types:
                     name = layer_name(T, n)
-                    styles[name] = style
                     if web_style:
+                        styles[name] = web_style
                         web_styles[name] = web_style
     rgp.render(rgp.read_layers(gpkg, styles=styles), png, args.size, 0.05, len(spatial_names) > 1, "white",
                spec.get("label", "Synthetic preview"), rgp.is_geographic(gpkg))

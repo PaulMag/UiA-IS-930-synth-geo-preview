@@ -1,0 +1,31 @@
+spec_version: 1
+contract: norway-buildings
+seed: 25833
+label: "Synthetic preview"
+
+scene:
+  description: >
+    A compact synthetic sample around Bodø, Nordland, with clustered building-type groups within the city's
+    UTM zone 33 area. Addresses and locations are invented; building-type codes are valid examples from the
+    Norwegian building-type list.
+  center: {lon: 14.40, lat: 67.28}
+  extent_m: 8000
+
+tables:
+  buildings:
+    generator: classified_points
+    params:
+      count: 60
+      groups: ["111", "112", "211", "322", "612", "613"]
+      weights: [5, 3, 1, 2, 2, 1]
+      spread_m: 400
+      margin_m: 500
+      min_separation_m: 35
+    geometry:
+      building_location: {from: entity}
+    attributes:
+      street_address: {type: pattern, pattern: "Fiktivveien {seq}"}
+      county_name: {type: constant, value: Nordland}
+      municipality_name: {type: constant, value: Bodø}
+      building_type_code: {type: entity_field, field: group}
+    render: {color_by: building_type_code, palette: tab10}

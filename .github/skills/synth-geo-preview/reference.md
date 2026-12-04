@@ -14,6 +14,7 @@ spacing for `geography` columns.
 | `partition_areas` | Polygons that tile the whole window with shared borders (no gaps or overlaps): countries, counties, municipalities, districts, zones | `splits` (required): list, e.g. `[3, 4]` = 3 regions each split into 4 = 12 polygons; `jitter_m` (default 0) moves the corners, keep it well below the cell size; `fractal_dimension` (default 1.15, range 1.0–1.2): roughness of the borders, 1.0 = straight lines; `vertex_spacing_m` (default extent/400): finest detail of the borders; `first_axis`: `x` or `y` (default `x`) |
 | `block_subdivision` | Polygons: street blocks cut into small irregular parcels (cadastral parcels, buildings, plots) | `columns` (3), `rows` (3), `road_width_m` (12), `jitter_m` (10), `parcels_per_block` `[3, 6]`, `front_back_split_prob` (0.5) |
 | `scatter_points` | Points in Gaussian clusters (observations, sensors, incidents, addresses) | `count` (required), `clusters` (4), `spread_m` (6 % of extent), `margin_m`, `min_separation_m` (0) |
+| `classified_points` | Points grouped into spatial clusters by a categorical class (building types, facility classes, incident categories) | `count` (required), `groups` (required, unique class values), `weights` (one positive weight per group; defaults to equal), `spread_m` (3 % of extent), `margin_m` (defaults to spread), `min_separation_m` (0) |
 | `grid_cells` | CRS-aligned square polygon cells for gridded counts or densities | `rows` (8), `columns` (8), `cell_size_m` (0.8 × extent / max(rows, columns)), `hotspots` (1), `spread_m` (20 % of extent); needs a projected metre-based polygon CRS, and the complete grid must fit inside the scene |
 | `flight_tracks` | 3D LineStrings (Z) around an airport | see `specs/flight-trajectories.scene.yaml` |
 | `rows` | Records without geometry (lookup tables, non-spatial tables) | `count` (required) |
@@ -25,7 +26,7 @@ It must be 10-100.
 Generators also expose structural fields that attribute rules can read with `entity_field`:
 `partition_areas`: `path` (e.g. `"2.3"`), `level1`, `level2`, ...; `block_subdivision`: `block`;
 `scatter_points`: `cluster`; `grid_cells`: `row`, `column`, `intensity` (normalized 0–1, higher near synthetic
-hotspots); `flight_tracks`: `id`, `kind`.
+hotspots); `classified_points`: `group` (the selected class value); `flight_tracks`: `id`, `kind`.
 
 Need a generator that does not exist (for example lines for roads, or point-in-polygon layouts)? Say so; do not
 fake it with the wrong geometry type.
@@ -68,7 +69,9 @@ null), but **never on `required` columns**. Columns without a rule get a generic
 | `lookup_within` | `table`, `geometry`, `of`, `field` | copies `field` from the record of an **earlier** table whose `geometry` polygon contains this record's point `of` |
 
 Tables may optionally configure a numeric polygon colour map with `render: {color_by: <numeric column>, palette: <matplotlib colormap>}`.
-The default palette is `YlOrRd`; use a sequential palette for counts and densities.
+The default numeric palette is `YlOrRd`; use a sequential palette for counts and densities. String or boolean fields can
+colour point layers categorically; choose a discrete palette such as `tab10` or `Set1`. The map legend shows the
+category values, and feature attributes remain available in hover tooltips.
 
 Tips for plausible data:
 - Derive values from the contract's descriptions: units, domains, enumerations, formats (IDs, codes, dates).

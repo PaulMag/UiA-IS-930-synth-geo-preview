@@ -16,6 +16,7 @@ import pyogrio
 import shapely
 from matplotlib.collections import LineCollection, PatchCollection
 from matplotlib.colors import to_hex
+from matplotlib.lines import Line2D
 from matplotlib.patches import PathPatch
 from matplotlib.path import Path
 from pyproj import CRS, Transformer
@@ -32,8 +33,23 @@ def color_map_style(values, field, palette):
     if not len(numbers):
         return None
     cmap = plt.get_cmap(palette)
-    return {"color_by": field, "palette": palette, "min": float(numbers.min()), "max": float(numbers.max()),
+    return {"type": "numeric", "color_by": field, "palette": palette,
+            "min": float(numbers.min()), "max": float(numbers.max()),
             "colors": [to_hex(cmap(i / 255)) for i in range(256)]}
+
+
+def categorical_color_style(values, field, palette):
+    """Assign stable, distinct palette colours to the observed categorical values."""
+    categories = sorted({value for value in values if value is not None}, key=str)
+    if not categories:
+        return None
+    cmap = plt.get_cmap(palette)
+    if hasattr(cmap, "colors") and len(cmap.colors) >= len(categories):
+        colors = [to_hex(color) for color in cmap.colors[:len(categories)]]
+    else:
+        colors = [to_hex(cmap((i + 0.5) / len(categories))) for i in range(len(categories))]
+    return {"type": "categorical", "color_by": field, "palette": palette,
+            "categories": [{"value": value, "color": color} for value, color in zip(categories, colors)]}
 
 
 def flatten(geom):
@@ -98,7 +114,7 @@ def read_layers(path, only=None, styles=None):
                 raise ValueError(f"{name}: render.color_by field {style['color_by']!r} is missing")
             values = data[fields.index(style["color_by"])]
         parts = {"point": [], "line": [], "polygon": []}
-        polygon_values = []
+        values_by_kind = {"point": [], "polygon": []}
         for i, geom in enumerate(shapely.from_wkb(wkb)):
             if geom is None:
                 continue
@@ -106,9 +122,9 @@ def read_layers(path, only=None, styles=None):
                 geom = transform_geom(geom, transformer)
             for kind, data in flatten(geom):
                 parts[kind].append(data)
-                if kind == "polygon" and values is not None:
-                    polygon_values.append(values[i])
-        layers.append((name, parts, polygon_values if values is not None else None, style))
+                if kind in values_by_kind and values is not None:
+                    values_by_kind[kind].append(values[i])
+        layers.append((name, parts, values_by_kind if values is not None else None, style))
     return layers
 
 
@@ -140,14 +156,16 @@ def render(layers, out, size, padding, legend, background, label=None, geographi
 
     labelled = set()
     colorbar_count = 0
+    category_legend, category_legend_title = None, None
     for _, idx, kind, items, color, name, feature_values, style in sorted(draws, key=lambda d: (d[0], d[1])):
         legend_label = name if idx not in labelled else None
         labelled.add(idx)
         if kind == "polygon":
             paths = [polygon_path(r) for r in items]
             patches = [PathPatch(p) for p in paths]
-            if feature_values is not None:
-                values = np.asarray(feature_values, dtype=float)
+            polygon_values = feature_values.get("polygon") if feature_values else None
+            if polygon_values is not None:
+                values = np.asarray(polygon_values, dtype=float)
                 valid = np.isfinite(values)
                 if valid.any():
                     cmap = plt.get_cmap(style.get("palette", "YlOrRd")).copy()
@@ -177,7 +195,20 @@ def render(layers, out, size, padding, legend, background, label=None, geographi
             for ln in items:
                 xs += [p[0] for p in ln]; ys += [p[1] for p in ln]
         else:
-            ax.scatter([p[0] for p in items], [p[1] for p in items], s=9, color=color,
+            point_values = feature_values.get("point") if feature_values else None
+            if point_values is not None and style and style.get("type") == "categorical":
+                category_colors = {str(c["value"]): c["color"] for c in style["categories"]}
+                point_colors = [category_colors.get(str(value), "#d9d9d9") for value in point_values]
+                category_legend = [
+                    Line2D([], [], marker="o", linestyle="none", markersize=4,
+                           markerfacecolor=c["color"], markeredgecolor="white", label=str(c["value"]))
+                    for c in style["categories"]
+                ]
+                category_legend_title = style["color_by"]
+            else:
+                point_colors = color
+            marker_size = 16 if style and style.get("type") == "categorical" else 9
+            ax.scatter([p[0] for p in items], [p[1] for p in items], s=marker_size, color=point_colors,
                        edgecolors="white", linewidths=0.4, zorder=3, label=legend_label)
             xs += [p[0] for p in items]; ys += [p[1] for p in items]
 
@@ -189,7 +220,10 @@ def render(layers, out, size, padding, legend, background, label=None, geographi
     ax.set_xlim(cx - half / k, cx + half / k)
     ax.set_ylim(cy - half, cy + half)
     ax.set_aspect(1 / k)
-    if legend:
+    if category_legend:
+        ax.legend(handles=category_legend, title=category_legend_title, loc="lower right",
+                  fontsize=5.5, title_fontsize=6, framealpha=0.85)
+    elif legend:
         ax.legend(loc="lower right", fontsize=6, framealpha=0.8)
     if label:
         ax.text(0.015, 0.985, label, transform=ax.transAxes, ha="left", va="top", fontsize=6.5,
