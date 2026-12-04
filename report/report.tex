@@ -102,6 +102,69 @@ Figur~\ref{fig:ansvar} viser arbeidsdelinga mellom KI og fast kode. KI-en får b
 \end{figure}
 
 %-------------------------------------------------------------------------------
+\section{Filtyper}
+
+Verktøykassa lagar tre filtypar som har litt ulike oppgåver.
+
+\paragraph{GeoPackage.} Dette er den fullstendige versjonen av previewet. Føremålet med eksperimentet er at dei syntetiske dataa skal ha same struktur som dei verkelege, og då trengst eit format som kan lagre heile strukturen i datakontrakten. Ein datakontrakt kan ha fleire geometrikolonnar, tabellar utan geometri, typa kolonnar, eit bestemt koordinatsystem (til dømes EPSG:28992 eller EPSG:25833) og 3D-geometri. GeoPackage er ei open SQLite-fil som kan innehalde det meste av dette i éi fil. Vi valde det fordi valideringa då kan lese fila på nytt og sjekke at geometritype, CRS og dimensjonar stemmer med kontrakten, og fordi merkinga om at dataa er syntetiske kan liggje i fila. Det er òg lett å opne fila i QGIS for å sjå nærare på dataa.
+
+Andre mulige format: Shapefile har kortare kolonnenamn og svakare støtte for typar og 3D. FlatGeobuf og GeoParquet har eitt lag per fil og passar dårlegare når ein kontrakt har fleire geometrikolonnar og tabellar utan geometri. GeoPackage verka som den enklaste løysinga som dekte behova våre.
+
+\paragraph{GeoJSON.} GeoPackage er ikkje like godt eigna i nettlesaren, og derfor lagar vi i tillegg GeoJSON til den interaktive visinga i datakatalogen. Nettlesaren og kartbiblioteket Leaflet kan lese GeoJSON direkte, utan ekstra konvertering eller tenarar. Ulempa er at GeoJSON normalt brukar WGS84 (lengde og breidde), har eitt lag per fil og ikkje kan lagre tabellar utan geometri. Vi bruker det difor berre som ei avleidd kopi. Filene blir laga frå GeoPackage-fila ved å transformere koordinatane, og validerast ikkje. På den måten får vi eit enkelt format for nettet utan at det går ut over dei strenge sjekkane.
+
+\paragraph{PNG.} Biletet er ei statisk førehandsvising som viser alle geometrikolonnane samtidig, utan at ein treng å opne eit kartprogram. Det passar til thumbnails og kan leggjast inn i dokument og oversikter utan ekstra programvare.
+
+Oppsummert er GeoPackage hovudformatet fordi det held på strukturen i kontrakten, medan GeoJSON og PNG er avleidde visingar som høver til høvesvis nettlesaren og eit raskt blikk.
+
+%-------------------------------------------------------------------------------
+\section{Bruk av prototypen}
+
+Prototypen er open og ligg på GitHub: \url{https://github.com/PaulMag/UiA-IS-930-synth-geo-preview}. Derfrå kan ein laste ned koden og prøve han sjølv. Dette avsnittet gir ei kort innføring, og README-fila i repoet har ei meir kortfatta steg-for-steg-oppskrift.
+
+\subsection{Oppsett}
+
+Prototypen er skriven i Python og brukar pakkehandteraren \texttt{uv}. Alle avhengnader, inkludert GDAL som følgjer med i pakken \texttt{pyogrio}, blir installerte frå ferdige pakkar. Ein treng difor ikkje QGIS eller GDAL på maskina. Etter at repoet er lasta ned, held det med éi kommando frå rotmappa:
+
+\begin{verbatim}
+uv sync
+\end{verbatim}
+
+\subsection{Lage eit preview}
+
+\subsubsection{Med KI-assistent}
+
+Meininga er at ein KI-assistent skal lage previewet. Ein legg datakontrakten i mappa \texttt{contracts/}, opnar repoet i ein KI-assistent som støttar skills, til dømes GitHub Copilot, og gir ein beskjed som denne:
+
+\begin{quote}
+\emph{"Use the synth-geo-preview skill to create a preview for <contract-name.yaml>."}
+(e.g., counties.yaml)
+\end{quote}
+
+Skillen ligg i mappa \texttt{.github/skills/synth-geo-preview/} og forklarar for KI-en kva stega og reglane er. KI-en les kontrakten, vel stad, storleik og generator, og skriv ei scene-spesifikasjon til \texttt{specs/}. Deretter køyrer han verktøyet (sjå under) og rettar spesifikasjonen til alle sjekkane er bestått (sjå Figur~\ref{fig:oversikt}). KI-en skriv altså aldri geometrien sjølv. Han skriv berre spesifikasjonen.
+
+\subsubsection{Manuelt}
+
+Verktøyet kan òg køyrast for hand. Repoet har ferdige døme på både kontraktar og spesifikasjonar, og ein kan til dømes lage previewet for kontrakten om matrikkelparsellar slik:
+
+{\footnotesize
+\begin{verbatim}
+uv run generate --contract contracts/cadastral-parcels.yaml --spec specs/cadastral-parcels.scene.yaml --out out
+\end{verbatim}
+}
+
+Programmet les kontrakten og spesifikasjonen, genererer geometri og attributtar, validerer resultatet mot kontrakten og skriv filene til \texttt{out/<kontrakt-id>/}. Der finn ein GeoPackage-fila, PNG-biletet, GeoJSON-filer for nettet, ei kopi av kontrakten og ei rapportfil (\texttt{report.json}). Rapporten inneheld kva spesifikasjon og seed som blei brukte, og resultatet av kvar sjekk. Programmet avsluttar med kode 0 når alle sjekkar er bestått, 1 når ein sjekk feilar og 2 når spesifikasjonen ikkje passar til kontrakten. Det gjer at ein kan bruke det i automatiserte køyringar, og at KI-en kan rette spesifikasjonen ut frå feilmeldingane.
+
+\subsection{Sjå på resultatet}
+
+Biletet \texttt{preview.png} gir eit raskt overblikk. For å sjå alle previewa i ein datakatalog kan ein starte ein enkel lokal tenar:
+
+\begin{verbatim}
+uv run catalog
+\end{verbatim}
+
+Kommandoen opnar ei katalogside på \texttt{http://127.0.0.1:8000} med eitt kort for kvart preview. Eit klikk opnar eit interaktivt kart der ein kan slå lag av og på og sjå attributtar ved å halde musa over eit objekt. Ein lokal tenar trengst fordi nettlesarar ikkje lèt sider som er opna rett frå disken lese andre filer. Kartet brukar Leaflet, som blir lasta frå ein CDN, så ein treng nettilgang for å vise det.
+
+%-------------------------------------------------------------------------------
 \section{Bruk av KI}
 
 %-------------------------------------------------------------------------------

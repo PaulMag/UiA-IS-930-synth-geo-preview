@@ -14,7 +14,19 @@ from wheels; no QGIS/OSGeo4W or system GDAL is needed.
 uv sync
 ```
 
-## Usage
+## Create a preview with AI
+
+Put the data contract in `contracts/`, open the repository in an AI assistant that supports skills (for example
+GitHub Copilot) and prompt it:
+
+```
+Use the synth-geo-preview skill to create a preview for counties.yaml.
+```
+
+The skill (`.github/skills/synth-geo-preview/`) tells the AI to read the contract, write a scene spec to `specs/`,
+run the tool below and fix the spec until all checks pass. The AI never writes geometry itself.
+
+## Usage (manual)
 
 ```
 uv run generate --contract contracts/cadastral-parcels.yaml --spec specs/cadastral-parcels.scene.yaml --out out
