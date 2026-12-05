@@ -141,7 +141,7 @@ uv sync
 Meningen er at en KI-assistent skal lage previewen. Man legger datakontrakten i mappen \texttt{contracts/}, åpner repoet i en KI-assistent som støtter skills, for eksempel GitHub Copilot, og gir en beskjed som denne:
 
 \begin{quote}
-\emph{"Use the synth-geo-preview skill to create a preview for <contract-name.yaml>."}
+\emph{"Use the synth-geo-preview skill to create a preview for <contract-name>.yaml"}
 (e.g., counties.yaml)
 \end{quote}
 
@@ -158,17 +158,20 @@ uv run generate --contract contracts/cadastral-parcels.yaml \
 \end{verbatim}
 }
 
-Programmet leser kontrakten og spesifikasjonen, genererer geometri og attributter, validerer resultatet mot kontrakten og skriver filene til \texttt{out/<kontrakt-id>/}. Der finner man GeoPackage-filen, PNG-bildet, GeoJSON-filer for nettet, en kopi av kontrakten og en rapportfil (\texttt{report.json}). Rapporten inneholder hvilken spesifikasjon og seed som ble brukt, og resultatet av hver sjekk. Programmet avslutter med kode 0 når alle sjekker er bestått, 1 når en sjekk feiler og 2 når spesifikasjonen ikke passer til kontrakten. Det gjør at man kan bruke det i automatiserte kjøringer, og at KI-en kan rette spesifikasjonen ut fra feilmeldingene.
+Programmet leser kontrakten og spesifikasjonen, genererer geometri og attributter, validerer resultatet mot kontrakten og skriver filene til \texttt{out/<contract-name>/}. Der finner man GeoPackage-filen, PNG-bildet, GeoJSON-filer for nettet, en kopi av kontrakten og en rapportfil (\texttt{report.json}). Rapporten inneholder hvilken spesifikasjon og seed som ble brukt, og resultatet av hver sjekk. Programmet avslutter med kode 0 når alle sjekker er bestått, 1 når en sjekk feiler og 2 når spesifikasjonen ikke passer til kontrakten. Det gjør at man kan bruke det i automatiserte kjøringer, og at KI-en kan rette spesifikasjonen ut fra feilmeldingene.
 
 \subsection{Se på resultatet}
 
-Bildet \texttt{preview.png} gir et raskt overblikk. For å se alle previewene i en datakatalog kan man starte en enkel lokal tjener:
+For å se på alle previewene du har laget kan du starte en demo av en datakatalog i form av en lokal webapp. Den består av en Python-server catalog.py med et endepunkt som server previewene til catalog.html. Tanken er at noe tilsvarende kan bygges inn i Kartverkets interne datakatalog.
+For å starta både backend og frontend kan du bruke kommandoen:
 
 \begin{verbatim}
 uv run catalog
 \end{verbatim}
 
-Kommandoen åpner en katalogside på \texttt{http://127.0.0.1:8000} med ett kort for hver preview. Et klikk åpner et interaktivt kart der man kan slå lag av og på og se attributter ved å holde musen over et objekt. En lokal tjener trengs fordi nettlesere ikke lar sider som er åpnet rett fra disken lese andre filer. Kartet bruker Leaflet, som lastes fra en CDN, så man trenger nettilgang for å vise det.
+Kommandoen åpner en katalogside på \texttt{http://127.0.0.1:8000} med ett preview-kort (med PNG-filen) for hver datakontrakt. Et klikk åpner et interaktivt kart (med GeoJSON-filene) der man kan slå hvert lag av og på og se attributter ved å holde musen over et objekt. Man kan også velge å skru på et bakgrunnskart fra OpenStreetMap. Siden dataene er oppdiktet passer de ikke sammen med bakgrunnskartet, men det kan likevel være nyttig for å gi en idé om skala og type lokasjon (siden KI-en bruker kontekst til å plassere reviewen på et logisk sted, som by/land). Bakgrunnskartet bruker Leaflet, som lastes fra en CDN, så man trenger nettilgang for å vise det.
+
+Du kan også direkte åpne bildet \texttt{out/<contract-name>/preview.png}, for et raskt overblikk.
 
 %-------------------------------------------------------------------------------
 \section{Bruk av KI}
