@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Data catalog - synthetic previews</title>
+<title>Data catalog</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #222; }
@@ -14,6 +14,7 @@
   .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.15); overflow: hidden; cursor: pointer; }
   .card:hover { box-shadow: 0 2px 10px rgba(0,0,0,.3); }
   .card img { width: 100%; aspect-ratio: 1; display: block; background: #fff; }
+  .placeholder { aspect-ratio: 1; display: grid; place-items: center; background: #e9edf2; color: #536273; }
   .card .body { padding: 10px 14px 14px; }
   .card h2 { margin: 0 0 4px; font-size: 16px; }
   .meta { font-size: 12px; color: #555; line-height: 1.5; }
@@ -24,6 +25,8 @@
   #panel header { display: flex; justify-content: space-between; align-items: center; }
   #close { cursor: pointer; font-size: 24px; background: none; border: 0; color: #fff; }
   #content { display: flex; flex: 1; min-height: 0; }
+  #content.no-preview #map { display: none; }
+  #content.no-preview #side { flex: 1; max-width: none; border-left: 0; }
   #map { flex: 2; min-width: 0; }
   #side { flex: 1; min-width: 260px; max-width: 420px; overflow: auto; padding: 12px 16px; border-left: 1px solid #ddd; font-size: 13px; }
   pre { background: #f4f5f7; padding: 8px; overflow: auto; font-size: 11px; max-height: 40vh; }
@@ -42,7 +45,7 @@
 <body>
 <header>
   <h1>Data catalog</h1>
-  <p>Demo: browse datasets with <strong>synthetic</strong> previews. The data shown is generated from the data contracts, not real data.</p>
+  <p>Browse datasets from the data contracts. Synthetic previews are optional and generated from contract metadata, not real data.</p>
 </header>
 <div id="grid"></div>
 
@@ -61,6 +64,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", 
 let map = null, layerGroup = null;
 
 async function getJson(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ": " + r.status); return r.json(); }
+async function getText(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ": " + r.status); return r.text(); }
 
 function colorFromMap(value, style) {
   if (value === null || value === undefined || value === "") return "#d9d9d9";
@@ -113,27 +117,52 @@ async function main() {
   let index;
   try { index = await getJson("index.json"); }
   catch (e) { grid.textContent = "Could not load index.json. Start the page with `uv run catalog` (file:// is blocked by browsers)."; return; }
-  const reports = await Promise.all(index.contracts.map(async id => ({id, report: await getJson(`${id}/report.json`)})));
-  for (const {id, report} of reports) grid.appendChild(card(id, report));
-  if (!reports.length) grid.textContent = "No previews found. Run `uv run generate` first.";
+  if (!index.contracts.length) { grid.textContent = "No data contracts found."; return; }
+  const entries = await Promise.all(index.contracts.map(async dataset => {
+    if (!dataset.has_preview) return {dataset, report: null};
+    try { return {dataset, report: await getJson(`${encodeURIComponent(dataset.key)}/report.json`)}; }
+    catch (error) { return {dataset, report: null, previewError: error}; }
+  }));
+  for (const entry of entries) grid.appendChild(card(entry.dataset, entry.report, entry.previewError));
 }
 
-function card(id, r) {
-  const passed = r.checks.filter(c => c.status === "PASS").length, ok = passed === r.checks.length;
-  const records = Object.entries(r.records).map(([t, n]) => `${esc(t)}: ${n}`).join(", ");
+function card(dataset, r, previewError) {
+  const id = encodeURIComponent(dataset.key), name = dataset.name || dataset.key;
+  const preview = r
+    ? `<img loading="lazy" src="${id}/preview.png" alt="Preview of ${esc(name)}">`
+    : `<div class="placeholder">${previewError ? "Preview unavailable" : "Preview not generated"}</div>`;
+  const passed = r ? r.checks.filter(c => c.status === "PASS").length : 0;
+  const ok = r && passed === r.checks.length;
+  const records = r ? Object.entries(r.records).map(([t, n]) => `${esc(t)}: ${n}`).join(", ") : "";
+  const previewStatus = r
+    ? `<span class="tag">synthetic</span><span class="tag ${ok ? "" : "bad"}">${passed}/${r.checks.length} checks</span>`
+    : `<span class="tag">contract available</span><span class="tag">${previewError ? "preview unavailable" : "no preview yet"}</span>`;
+  const stale = dataset.preview_outdated ? `<span class="tag bad">preview may be outdated</span>` : "";
   const el = document.createElement("div");
   el.className = "card";
-  el.innerHTML = `<img loading="lazy" src="${id}/preview.png" alt="Preview of ${esc(r.name || id)}">
-    <div class="body"><h2>${esc(r.name || id)}</h2>
-    <div class="meta"><span class="tag">synthetic</span><span class="tag ${ok ? "" : "bad"}">${passed}/${r.checks.length} checks</span><br>
-    ${esc(records)}<br>${(r.layers || []).length} geometry layer(s)</div></div>`;
-  el.onclick = () => openDetail(id, r);
+  el.innerHTML = `${preview}
+    <div class="body"><h2>${esc(name)}</h2>
+    <div class="meta">${previewStatus}${stale}<br>
+    ${r ? `${records}<br>${(r.layers || []).length} geometry layer(s)` : `Contract file: ${esc(dataset.filename)}`}</div></div>`;
+  el.onclick = () => openDetail(dataset, r, previewError);
   return el;
 }
 
-async function openDetail(id, r) {
+async function openDetail(dataset, r, previewError) {
+  const id = encodeURIComponent(dataset.key);
+  const side = document.getElementById("side");
+  document.getElementById("content").classList.toggle("no-preview", !r);
   document.getElementById("modal").style.display = "block";
-  document.getElementById("title").textContent = r.name || id;
+  document.getElementById("title").textContent = dataset.name || dataset.key;
+  let contract;
+  try { contract = await getText(`/contracts/${id}`); }
+  catch (error) { side.textContent = `Could not load contract: ${error.message}`; return; }
+  if (!r) {
+    const previewStatus = previewError ? "Preview unavailable" : "Preview not generated";
+    side.innerHTML = `<p><span class="tag">Contract available</span><span class="tag">${previewStatus}</span></p>
+      <h3>Data contract</h3><pre>${esc(contract)}</pre>`;
+    return;
+  }
   if (!map) { map = L.map("map"); }
   if (layerGroup) { layerGroup.remove(); }
   if (map._colorLegend) { map._colorLegend.remove(); map._colorLegend = null; }
@@ -180,13 +209,12 @@ async function openDetail(id, r) {
   map._colorLegend = styledLayer && colorLegend(styledLayer.style);
   if (map._colorLegend) map._colorLegend.addTo(map);
 
-  let contract = "";
-  try { contract = await (await fetch(`${id}/contract.yaml`)).text(); } catch (e) {}
-  document.getElementById("side").innerHTML = `
+  side.innerHTML = `
     <p><span class="tag">synthetic</span> Generated ${esc(r.generator)} (seed ${esc(r.seed)}).</p>
+    ${dataset.preview_outdated ? `<p><span class="tag bad">Preview may be outdated for the current contract.</span></p>` : ""}
     <h3>Files</h3><ul>${r.files.map(f => `<li><a href="${id}/${f}" download>${esc(f)}</a></li>`).join("")}</ul>
     <h3>Checks</h3><div class="meta">${r.checks.filter(c => c.status === "PASS").length}/${r.checks.length} passed</div>
-    <h3>Data contract</h3><pre>${esc(contract)}</pre>`;
+    <h3>Current data contract</h3><pre>${esc(contract)}</pre>`;
 }
 
 document.getElementById("close").onclick = () => document.getElementById("modal").style.display = "none";

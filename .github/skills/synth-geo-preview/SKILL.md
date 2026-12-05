@@ -1,6 +1,6 @@
 ---
 name: synth-geo-preview
-description: Create a synthetic preview of a geodata dataset from an Open Data Contract Standard (ODCS) YAML data contract. Use when given a contract in contracts/ (or pasted ODCS YAML) and asked to make, generate or update a preview, a sample, synthetic data or a scene spec. You write a scene spec to out/<id>/spec.scene.yaml and run the generate toolkit; you never write geometry or data files by hand.
+description: Create a synthetic preview of a geodata dataset from an Open Data Contract Standard (ODCS) YAML data contract. Use when given a contract in contracts/ (or pasted ODCS YAML) and asked to make, generate or update a preview, a sample, synthetic data or a scene spec. You write a scene spec to out/<contract-id>/spec.scene.yaml and run the generate toolkit; you never write geometry or data files by hand.
 ---
 
 # Synthetic geodata preview from a data contract
@@ -12,12 +12,14 @@ You do **not** generate the data. You write a small YAML **scene spec**. The too
 `src/synth_geo_preview/generate.py` builds, validates and renders the preview deterministically.
 
 ```
-contracts/<id>.yaml  --(you read)-->  out/<id>/spec.scene.yaml  --(uv run generate)-->  out/<id>/
+contracts/<filename>.yaml  --(you read)-->  out/<contract-id>/spec.scene.yaml  --(uv run generate)-->  out/<contract-id>/
 ```
 
 ## Steps
 
-1. **Read the contract** (`contracts/<id>.yaml`). For every table note:
+1. **Read the contract** (`contracts/<filename>.yaml`). Use the `id` in the contract as the bundle name under
+   `out/` and as the value for `spec.contract`; the filename only identifies the source file to read.
+   For every table note:
    - `physicalName`, `description` (this tells you what the data is and where/how big it should look),
    - each property's `logicalType`, `required`, `primaryKey`, `description`, and for geometry/geography columns
      `logicalTypeOptions` (`subType`, `crs`, `dimensions`).
@@ -34,17 +36,17 @@ contracts/<id>.yaml  --(you read)-->  out/<id>/spec.scene.yaml  --(uv run genera
    a discrete palette such as `tab10`. Categorical point colours and a category legend are shown in both previews.
 4. **Write an attribute rule for every non-geometry column**, using values that are realistic for the
    description (real-sounding names, plausible ranges, sensible dates). See [reference.md](./reference.md).
-5. **Save** the contract-specific spec as `out/<contract id>/spec.scene.yaml`. Create `out/<contract id>/` if it
+5. **Save** the contract-specific spec as `out/<contract-id>/spec.scene.yaml`. Create `out/<contract-id>/` if it
    does not exist. For syntax and structure only, see the [reference scene spec](../../../examples/scene-spec.reference.yaml);
    it is tailored to the cadastral-parcels contract and must not be used as the workflow input for another contract.
 6. **Run and fix until every check passes** (run from the repository root):
    ```
-   uv run generate --contract contracts/<id>.yaml --out out
+   uv run generate --contract contracts/<filename>.yaml --out out
    ```
    Exit code `0` = all checks passed, `1` = a check failed (fix the spec and re-run), `2` = the spec is invalid
    for the contract (the messages say what to change). Warnings such as "no attribute rule" mean you missed a
    column; fix them too.
-7. **Look at the result**: `out/<id>/preview.png` must show *every* geometry column. Optionally view it in the
+7. **Look at the result**: `out/<contract-id>/preview.png` must show *every* geometry column. Optionally view it in the
    catalog with `uv run catalog`.
 
 ## Hard rules
@@ -66,14 +68,14 @@ contracts/<id>.yaml  --(you read)-->  out/<id>/spec.scene.yaml  --(uv run genera
   records. The toolkit stamps the output as SYNTHETIC; do not remove that.
 - **Do not edit the toolkit or the contract** to make a spec pass. If something the contract needs is not
   supported, say so and stop instead of working around it.
-- The scene spec at `out/<id>/spec.scene.yaml` is the only file the AI writes in `out/`; the toolkit generates
+- The scene spec at `out/<contract-id>/spec.scene.yaml` is the only file the AI writes in `out/`; the toolkit generates
   the rest of the bundle. `out/` is git-ignored.
 
 ## Spec skeleton
 
 ```yaml
 spec_version: 1
-contract: <contract id>            # must equal the contract's `id`
+contract: <contract-id>            # must equal the contract's `id`
 seed: 12345                        # any integer; same seed = same preview
 label: "Synthetic preview"
 

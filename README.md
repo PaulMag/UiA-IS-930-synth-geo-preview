@@ -24,8 +24,9 @@ Use the synth-geo-preview skill to create a preview for counties.yaml.
 ```
 
 The skill (`.github/skills/synth-geo-preview/`) tells the AI to read the contract, write the scene spec to
-`out/<contract id>/spec.scene.yaml`, run the tool below and fix the spec until all checks pass. The spec and
-generated preview are kept together as one bundle. The AI never writes geometry itself. A single
+`out/<contract-id>/spec.scene.yaml`, run the tool below and fix the spec until all checks pass. The ODCS `id`
+names the bundle and is also used in `spec.contract`; the source filename only identifies which contract file to
+read. The spec and generated preview are kept together as one bundle. The AI never writes geometry itself. A single
 [reference scene spec](examples/scene-spec.reference.yaml) shows the format, but is not used as a workflow input.
 
 ## Usage (manual)
@@ -36,7 +37,7 @@ Write or edit the scene spec at `out/cadastral-parcels/spec.scene.yaml` (create 
 uv run generate --contract contracts/cadastral-parcels.yaml --out out
 ```
 
-Outputs in `out/<contract id>/`:
+Outputs in `out/<contract-id>/`:
 
 | File | Purpose |
 | --- | --- |
@@ -55,11 +56,13 @@ Exit codes: `0` all checks passed, `1` a check failed, `2` the spec is invalid f
 uv run catalog
 ```
 
-Serves the page (`src/synth_geo_preview/catalog.html`) and `out/` on http://127.0.0.1:8000 and opens a catalog page that shows all previews at once. Click a card for an
-interactive map (layer toggle, attribute tooltips on hover, optional OpenStreetMap basemap), the downloadable files and the data
-contract. A local server is needed because browsers block `fetch()` for files opened directly from disk, and a page
-cannot list a folder, so the server builds `/index.json` (the list of contracts in `out/`) on the fly. Each folder
-in `out/` is a generated preview bundle, including the scene spec used to create it. The page loads Leaflet from a CDN.
+Serves the page (`src/synth_geo_preview/catalog.html`) on http://127.0.0.1:8000. The catalog always lists contracts
+from `contracts/`, even before any preview is generated or `out/` exists. If a matching bundle exists in
+`out/<contract-id>/`, its thumbnail, map, checks and files appear as optional preview details. The
+current source contract is shown directly from `contracts/`; the copy inside a bundle records which contract was
+used to generate that preview. The catalog flags a preview when its contract copy differs from the current source.
+The catalog builds `/index.json` from contract IDs and checks `out/` for matching preview bundles. A local
+server is needed because browsers block `fetch()` for files opened directly from disk. The page loads Leaflet from a CDN.
 
 Render any GeoPackage to a PNG:
 

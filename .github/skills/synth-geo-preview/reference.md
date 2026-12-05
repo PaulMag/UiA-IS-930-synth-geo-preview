@@ -88,5 +88,6 @@ per table; required columns have no nulls; primary keys are unique; geometries v
 inside the scene window; `geography` columns densified; derived geometries equal their derivation; every layer is
 marked SYNTHETIC=YES.
 
-Output in `out/<contract id>/`: `preview.gpkg`, `preview.png`, `web/preview__<layer>.geojson`, `contract.yaml`,
-`report.json`.
+Output in `out/<contract-id>/`: `spec.scene.yaml`, `preview.gpkg`, `preview.png`,
+`web/preview__<layer>.geojson`, `contract.yaml`, `report.json`. The bundle directory and the scene spec's
+`contract` value both use the contract's ODCS `id`.

@@ -5,14 +5,15 @@
 The AI reads the data contract and writes a small *scene spec* (YAML). This toolkit turns the spec into a
 deterministic, validated preview:
 
-    <out>/<id>/preview.gpkg            one layer per geometry property (+ plain tables for non-spatial tables)
-    <out>/<id>/preview.png             400x400 render of every geometry layer, stamped "Synthetic preview"
-    <out>/<id>/web/preview__*.geojson  WGS84 lon/lat copy of each layer (RFC 7946) for web maps
-    <out>/<id>/contract.yaml           copy of the data contract
-    <out>/<id>/spec.scene.yaml         scene spec used to generate the preview
-    <out>/<id>/report.json             validation results
+    <out>/<contract-id>/preview.gpkg            one layer per geometry property (+ plain tables)
+    <out>/<contract-id>/preview.png             400x400 render of every geometry layer
+    <out>/<contract-id>/web/preview__*.geojson  WGS84 lon/lat copy of each layer for web maps
+    <out>/<contract-id>/contract.yaml           copy of the data contract
+    <out>/<contract-id>/spec.scene.yaml         scene spec used to generate the preview
+    <out>/<contract-id>/report.json             validation results
 
-Spec format reference: see examples/scene-spec.reference.yaml. The active spec is read from <out>/<id>/spec.scene.yaml.
+Spec format reference: see examples/scene-spec.reference.yaml. The active spec is read from
+<out>/<contract-id>/spec.scene.yaml.
 Generators work in a local metric frame centred on
 scene.center (azimuthal-equidistant, x = east, y = north, metres) and are projected into each column's CRS from the
 contract.
