@@ -16,7 +16,7 @@ spacing for `geography` columns.
 | `scatter_points` | Points in Gaussian clusters (observations, sensors, incidents, addresses) | `count` (required), `clusters` (4), `spread_m` (6 % of extent), `margin_m`, `min_separation_m` (0) |
 | `classified_points` | Points grouped into spatial clusters by a categorical class (building types, facility classes, incident categories) | `count` (required), `groups` (required, unique class values), `weights` (one positive weight per group; defaults to equal), `spread_m` (3 % of extent), `margin_m` (defaults to spread), `min_separation_m` (0) |
 | `grid_cells` | CRS-aligned square polygon cells for gridded counts or densities | `rows` (8), `columns` (8), `cell_size_m` (0.8 × extent / max(rows, columns)), `hotspots` (1), `spread_m` (20 % of extent); needs a projected metre-based polygon CRS, and the complete grid must fit inside the scene |
-| `flight_tracks` | 3D LineStrings (Z) around an airport | see `specs/flight-trajectories.scene.yaml` |
+| `flight_tracks` | 3D LineStrings (Z) around an airport | `runway_heading_deg`, `departure_start_m`, `arrival_touchdown_m`; optional `departures`, `arrivals`, `overflights` |
 | `rows` | Records without geometry (lookup tables, non-spatial tables) | `count` (required) |
 
 Record count = number of entities the generator makes (for `partition_areas` the product of `splits`, for

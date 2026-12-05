@@ -12,7 +12,7 @@ deterministic, validated preview:
     <out>/<id>/spec.scene.yaml         scene spec used to generate the preview
     <out>/<id>/report.json             validation results
 
-Spec format examples: see specs/*.scene.yaml. The active spec is read from <out>/<id>/spec.scene.yaml.
+Spec format reference: see examples/scene-spec.reference.yaml. The active spec is read from <out>/<id>/spec.scene.yaml.
 Generators work in a local metric frame centred on
 scene.center (azimuthal-equidistant, x = east, y = north, metres) and are projected into each column's CRS from the
 contract.

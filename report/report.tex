@@ -145,11 +145,11 @@ Meningen er at en KI-assistent skal lage previewen. Man legger datakontrakten i 
 (e.g., counties.yaml)
 \end{quote}
 
-Skillen ligger i mappen \texttt{.github/skills/synth-geo-preview/} og forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{out/<contract-id>/spec.scene.yaml}. Deretter kjører den verktøyet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså aldri geometrien selv. Den skriver bare spesifikasjonen. Eksemplene i \texttt{specs/} er versjonert som referanse, men brukes ikke som arbeidsfiler.
+Skillen ligger i mappen \texttt{.github/skills/synth-geo-preview/} og forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{out/<contract-id>/spec.scene.yaml}. Deretter kjører den verktøyet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså aldri geometrien selv. Den skriver bare spesifikasjonen. Repoet har ett versjonert scene-eksempel i \texttt{examples/scene-spec.reference.yaml}, kun som referanse.
 
 \subsubsection{Manuelt}
 
-Verktøyet kan også kjøres for hånd. Repoet har ferdige eksempler på både kontrakter og spesifikasjoner. For å lage previewen for kontrakten om matrikkelparseller, lag først spesifikasjonen i \texttt{out/cadastral-parcels/spec.scene.yaml} (mappen opprettes ved behov), og kjør:
+Verktøyet kan også kjøres for hånd. Repoet har ferdige eksempler på kontrakter og ett scene-eksempel til referanse. For å lage previewen for kontrakten om matrikkelparseller, lag først en kontraktstilpasset spesifikasjon i \texttt{out/cadastral-parcels/spec.scene.yaml} (mappen opprettes ved behov), og kjør:
 
 {\footnotesize
 \begin{verbatim}

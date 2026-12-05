@@ -34,8 +34,9 @@ contracts/<id>.yaml  --(you read)-->  out/<id>/spec.scene.yaml  --(uv run genera
    a discrete palette such as `tab10`. Categorical point colours and a category legend are shown in both previews.
 4. **Write an attribute rule for every non-geometry column**, using values that are realistic for the
    description (real-sounding names, plausible ranges, sensible dates). See [reference.md](./reference.md).
-5. **Save** the spec as `out/<contract id>/spec.scene.yaml`. Create `out/<contract id>/` if it does not exist.
-   The version-controlled files in `specs/` are examples for reference only; do not use them as workflow inputs.
+5. **Save** the contract-specific spec as `out/<contract id>/spec.scene.yaml`. Create `out/<contract id>/` if it
+   does not exist. For syntax and structure only, see the [reference scene spec](../../../examples/scene-spec.reference.yaml);
+   it is tailored to the cadastral-parcels contract and must not be used as the workflow input for another contract.
 6. **Run and fix until every check passes** (run from the repository root):
    ```
    uv run generate --contract contracts/<id>.yaml --out out
@@ -127,15 +128,6 @@ Always put `fractal_dimension` in the `params` of a `partition_areas` table. It 
 
 Mention the choice and why in `scene.description`.
 
-## Worked examples (in this repository)
-
-| Contract | Spec | Shows |
-|---|---|---|
-| `contracts/cadastral-parcels.yaml` | `specs/cadastral-parcels.scene.yaml` (reference) | polygons + derived centroid point |
-| `contracts/species-observations.yaml` | `specs/species-observations.scene.yaml` (reference) | several tables, polygons, scattered points, a non-spatial table, `lookup_within` |
-| `contracts/flight-trajectories.yaml` | `specs/flight-trajectories.scene.yaml` (reference) | 3D lines, `geography` columns |
-| `contracts/norway-population-grid.yaml` | `specs/norway-population-grid.scene.yaml` (reference) | aligned grid cells with scaled counts and a colour map |
-| `contracts/norway-buildings.yaml` | `specs/norway-buildings.scene.yaml` (reference) | point buildings, categorical code colours and hover attributes |
-
-Read the example closest to your contract before writing a new spec. Full option lists are in
+The repository has one [reference scene spec](../../../examples/scene-spec.reference.yaml). It demonstrates
+`block_subdivision` and a derived geometry; it is for reference only, not a workflow input. Full option lists are in
 [reference.md](./reference.md).

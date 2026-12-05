@@ -13,8 +13,9 @@ The sections below hold project context and working preferences that are not in 
 - Research question (report): how well can AI create a synthetic preview of a geodataset from a data contract,
   without using real data.
 - Example contracts in `contracts/` (cadastral parcels, species observations, flight trajectories, counties,
-  municipalities, Norway population grid, Norway forest-cover grid, Norway buildings). `specs/` contains
-  version-controlled scene spec examples for reference; the active spec is created at `out/<contract-id>/spec.scene.yaml`.
+  municipalities, Norway population grid, Norway forest-cover grid, Norway buildings). The single
+  `examples/scene-spec.reference.yaml` file is a reference; the active spec is created at
+  `out/<contract-id>/spec.scene.yaml`.
 
 ## Report (`report/report.tex`)
 

@@ -25,7 +25,8 @@ Use the synth-geo-preview skill to create a preview for counties.yaml.
 
 The skill (`.github/skills/synth-geo-preview/`) tells the AI to read the contract, write the scene spec to
 `out/<contract id>/spec.scene.yaml`, run the tool below and fix the spec until all checks pass. The spec and
-generated preview are kept together as one bundle. The AI never writes geometry itself.
+generated preview are kept together as one bundle. The AI never writes geometry itself. A single
+[reference scene spec](examples/scene-spec.reference.yaml) shows the format, but is not used as a workflow input.
 
 ## Usage (manual)
 
@@ -72,5 +73,5 @@ uv run render data.gpkg -o data.png --legend --label "Synthetic preview"
 - `src/synth_geo_preview/render.py` - PNG renderer
 - `src/synth_geo_preview/catalog.py`, `catalog.html` - demo catalog page and local server
 - `contracts/` - example data contracts (input)
-- `specs/` - version-controlled scene spec examples (reference only; not used by the workflow)
+- `examples/scene-spec.reference.yaml` - one version-controlled scene spec for reference only
 - `out/` - generated previews (git-ignored)
