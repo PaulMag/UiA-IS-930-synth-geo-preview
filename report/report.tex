@@ -176,10 +176,54 @@ Et klikk på en preview åpner et interaktivt kart (med GeoJSON-filene) der man 
 Du kan også direkte åpne bildet \texttt{out/<contract-id>/preview.png}, for et raskt overblikk.
 
 %-------------------------------------------------------------------------------
+\section{Kontekst for bedre previews}
+
+\subsection{Grunnlaget i prototypen}
+
+Prototypen bruker i dag bare informasjonen i datakontrakten. KI-en kan tolke beskrivelsene, geometritypene, CRS og feltene, men den ser ikke faktiske rader og beregner ikke statistikk fra datasettet. Valg av sted, vindusstørrelse, romlig mønster og attributtverdier blir derfor kvalifiserte antakelser. I scene-eksempelet for artsobservasjoner er blant annet et vindu på 40 km, 60 observasjoner og fire punktklynger valgt for å lage en lesbar og plausibel preview; dette er ikke målt fra observasjonene. På samme måte er \texttt{fractal\_dimension} i polygon-generatoren en styringsparameter valgt ut fra beskrivelsen, ikke en beregnet verdi for de virkelige grensene.
+
+Dette gir en preview som kan følge kontraktens struktur og overordnede tema, men den viser ikke nødvendigvis datasettets faktiske geografiske dekning, typiske objektstørrelser, tetthet eller fordeling av attributter. Godkjente, aggregerte statistikker og supplerende datasettmetadata kunne gitt KI-en bedre grunnlag uten at den fikk tilgang til enkeltobservasjoner.
+
+\subsection{Mulige supplerende datasettmetadata og statistikker}
+
+Et naturlig utgangspunkt er geografisk utstrekning. \emph{Bounding box} eller \texttt{bbox} er et etablert begrep for koordinatmessig utstrekning, blant annet i GeoJSON og GeoParquet (Butler et al., 2016, seksjon 5; GeoParquet, 2024; PostGIS, u.å.-b). Verdien bør knyttes til en geometrikolonne og oppgis med CRS, dimensjon og enheter. Et datasett kan også beskrives med en \emph{footprint}, for eksempel unionen av geometriene. En \emph{convex hull} er et enklere omsluttende område, men dekker også tomrom og hull mellom objektene (PostGIS, u.å.-a). Dette er derfor ulike mål, ikke utskiftbare navn på samme statistikk. En utstrekning kan hjelpe med plassering og skala; en footprint kan i tillegg gi form. Begge kan imidlertid røpe hvor sensitive data finnes.
+
+For typisk størrelse er median og kvantiler ofte mer informative enn ett gjennomsnitt: areal og omkrets for polygoner, lengde for linjer og avstand til nærmeste nabo for punkter. Tetthet bør defineres etter geometritype og nevner, for eksempel punkter per km\textsuperscript{2}, linjelengde per km\textsuperscript{2} eller polygonareal som andel av et område. Aggregerte tellinger i et grovt rutenett eller H3-celler kan vise om dataene er jevnt fordelt eller klynget, men oppløsningen påvirker resultatet.
+
+Andre nyttige datasettmetadata og statistikker er geometritype og antall objekter, andel manglende eller ugyldige geometrier, antall koordinatnoder og ringer, og mål på formkompleksitet som omkrets/areal-forhold. For attributter kan antall manglende verdier, kategorifrekvenser og kvantiler for tallfelt gi mer realistiske syntetiske verdier. Tidsrom, sesongmønster og oppdateringsfrekvens kan gi tilsvarende kontekst for tidsavhengige data. Fraktal dimensjon kan prøves som et mål på grensekompleksitet, men jeg ville behandlet den som eksperimentell: resultatet avhenger av beregningsmetode og skala, og bør ikke brukes uten at begge dokumenteres. I denne prototypen beskriver den først og fremst hvor uregelmessige de syntetiske grensene skal være.
+
+Selv aggregerte tall er ikke automatisk ufarlige. En detaljert bbox eller footprint kan avsløre sensitive forekomster, og små kategorier eller rutenettceller kan gjøre det mulig å utlede enkeltobservasjoner. Dataeieren bør derfor godkjenne metadataene og statistikkene før deling og vurdere grovere geografi, minste antall per gruppe eller andre personvernstiltak.
+
+\subsection{Datakontrakt, metadata, statistikker og Delta}
+
+Datakontrakten passer best for stabile og tilsiktede egenskaper: semantikk, skjema, CRS, forventet geometritype og eventuelt forventet dekning, romlig oppløsning eller oppdateringsfrekvens når dette faktisk er en del av avtalen. Målte statistikker endrer seg med dataene og bør ikke presenteres som kontraktskrav. Jeg ville lagret supplerende metadata og statistikker separat og versjonert, for eksempel i en Delta-tabell eller metadatafil knyttet til katalog- og tabellnavn. De bør angi tidspunkt, Delta-versjon, geometrikolonne, CRS, enheter og beregningsmetode. KI-en kan så få både kontrakten og de godkjente metadataene og statistikkene som kontekst, uten å lese enkeltradene.
+
+Databricks dokumenterer en \texttt{GEOMETRY}-type og funksjoner for H3-celleindeksering (Databricks, 2026b, 2026c). Delta data skipping samler statistikk per fil, blant annet minimums- og maksimumsverdier, antall nullverdier og radantall, for å kunne hoppe over irrelevante filer (Databricks, 2026a). Dette er ikke en romlig indeks på hvert objekt. Hvis spørringer trenger grov romlig filtrering, kan numeriske bbox-kolonner være kandidater for slik filstatistikk og for liquid clustering; den nøyaktige romlige testen må fortsatt gjøres. Databricks dokumenterer også H3-celle-ID-er som heltall og liquid clustering/data skipping for å samle romlig nærliggende data (Databricks, 2026c, 2026d). Det er en mulig tilnærming til romlig gruppering, men bør ikke forveksles med en innebygd indeks på geometrikolonnen.
+
+%-------------------------------------------------------------------------------
 \section{Bruk av KI}
 
 %-------------------------------------------------------------------------------
-\section{Kilder}
+\section{Referanseliste}
+
+{\renewcommand{\baselinestretch}{2}\selectfont
+\begin{list}{}{
+    \setlength{\leftmargin}{1.27cm}
+    \setlength{\itemindent}{-1.27cm}
+    \setlength{\labelwidth}{0cm}
+    \setlength{\labelsep}{0cm}
+    \setlength{\itemsep}{0pt}
+}
+    \item Butler, H., Daly, M., Doyle, A., Gillies, S., Hagen, S., \& Schaub, T. (2016). \emph{The GeoJSON format} (RFC 7946). Internet Engineering Task Force. \url{https://www.rfc-editor.org/rfc/rfc7946}
+    \item Databricks. (2026a, 20. oktober). \emph{Data skipping}. \url{https://docs.databricks.com/aws/en/tables/data-skipping}
+    \item Databricks. (2026b, 18. november). \emph{GEOMETRY type}. \url{https://docs.databricks.com/aws/en/sql/language-manual/data-types/geometry-type}
+    \item Databricks. (2026c, 11. september). \emph{H3 geospatial functions}. \url{https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-h3-geospatial-functions}
+    \item Databricks. (2026d, 1. desember). \emph{Use liquid clustering for tables}. \url{https://docs.databricks.com/aws/en/tables/clustering}
+    \item GeoParquet. (2024, 19. juni). \emph{GeoParquet specification} (Version 1.1.0). \url{https://geoparquet.org/releases/v1.1.0/}
+    \item PostGIS. (u.å.-a). \emph{ST\_ConvexHull}. \url{https://postgis.net/docs/ST_ConvexHull.html}
+    \item PostGIS. (u.å.-b). \emph{ST\_Extent}. \url{https://postgis.net/docs/ST_Extent.html}
+\end{list}
+}
 
 
 %-------------------------------------------------------------------------------
