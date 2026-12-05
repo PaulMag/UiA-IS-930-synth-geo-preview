@@ -145,20 +145,20 @@ Meningen er at en KI-assistent skal lage previewen. Man legger datakontrakten i 
 (e.g., counties.yaml)
 \end{quote}
 
-Skillen ligger i mappen \texttt{.github/skills/synth-geo-preview/} og forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{specs/}. Deretter kjører den verktøyet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså aldri geometrien selv. Den skriver bare spesifikasjonen.
+Skillen ligger i mappen \texttt{.github/skills/synth-geo-preview/} og forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{out/<contract-id>/spec.scene.yaml}. Deretter kjører den verktøyet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså aldri geometrien selv. Den skriver bare spesifikasjonen. Eksemplene i \texttt{specs/} er versjonert som referanse, men brukes ikke som arbeidsfiler.
 
 \subsubsection{Manuelt}
 
-Verktøyet kan også kjøres for hånd. Repoet har ferdige eksempler på både kontrakter og spesifikasjoner, og man kan for eksempel lage previewen for kontrakten om matrikkelparseller slik:
+Verktøyet kan også kjøres for hånd. Repoet har ferdige eksempler på både kontrakter og spesifikasjoner. For å lage previewen for kontrakten om matrikkelparseller, lag først spesifikasjonen i \texttt{out/cadastral-parcels/spec.scene.yaml} (mappen opprettes ved behov), og kjør:
 
 {\footnotesize
 \begin{verbatim}
 uv run generate --contract contracts/cadastral-parcels.yaml \
-    --spec specs/cadastral-parcels.scene.yaml --out out
+    --out out
 \end{verbatim}
 }
 
-Programmet leser kontrakten og spesifikasjonen, genererer geometri og attributter, validerer resultatet mot kontrakten og skriver filene til \texttt{out/<contract-name>/}. Der finner man GeoPackage-filen, PNG-bildet, GeoJSON-filer for nettet, en kopi av kontrakten og en rapportfil (\texttt{report.json}). Rapporten inneholder hvilken spesifikasjon og seed som ble brukt, og resultatet av hver sjekk. Programmet avslutter med kode 0 når alle sjekker er bestått, 1 når en sjekk feiler og 2 når spesifikasjonen ikke passer til kontrakten. Det gjør at man kan bruke det i automatiserte kjøringer, og at KI-en kan rette spesifikasjonen ut fra feilmeldingene.
+Programmet leser kontrakten og spesifikasjonen fra \texttt{out/cadastral-parcels/spec.scene.yaml}, genererer geometri og attributter, validerer resultatet mot kontrakten og skriver resten av filene til samme mappe. Preview-bunten inneholder dermed spesifikasjonen som ble brukt, GeoPackage-filen, PNG-bildet, GeoJSON-filer for nettet, en kopi av kontrakten og en rapportfil (\texttt{report.json}). Rapporten inneholder hash av spesifikasjonen, seed og resultatet av hver sjekk. Programmet avslutter med kode 0 når alle sjekker er bestått, 1 når en sjekk feiler og 2 når spesifikasjonen ikke passer til kontrakten. Det gjør at man kan bruke det i automatiserte kjøringer, og at KI-en kan rette spesifikasjonen ut fra feilmeldingene.
 
 \subsection{Se på resultatet}
 

@@ -1,6 +1,6 @@
 """Synthetic data preview for an ODCS data contract (prototype).
 
-    uv run generate --contract contracts/x.yaml --spec specs/x.scene.yaml [--out out]
+    uv run generate --contract contracts/x.yaml [--out out]
 
 The AI reads the data contract and writes a small *scene spec* (YAML). This toolkit turns the spec into a
 deterministic, validated preview:
@@ -9,9 +9,11 @@ deterministic, validated preview:
     <out>/<id>/preview.png             400x400 render of every geometry layer, stamped "Synthetic preview"
     <out>/<id>/web/preview__*.geojson  WGS84 lon/lat copy of each layer (RFC 7946) for web maps
     <out>/<id>/contract.yaml           copy of the data contract
+    <out>/<id>/spec.scene.yaml         scene spec used to generate the preview
     <out>/<id>/report.json             validation results
 
-Spec format: see specs/*.scene.yaml. Generators work in a local metric frame centred on
+Spec format examples: see specs/*.scene.yaml. The active spec is read from <out>/<id>/spec.scene.yaml.
+Generators work in a local metric frame centred on
 scene.center (azimuthal-equidistant, x = east, y = north, metres) and are projected into each column's CRS from the
 contract.
 """
@@ -977,13 +979,17 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Create a validated synthetic preview from a data contract + scene spec")
     ap.add_argument("--contract", required=True)
-    ap.add_argument("--spec", required=True)
     ap.add_argument("--out", default="out")
     ap.add_argument("--size", type=int, default=400, help="PNG width/height in pixels")
     ap.add_argument("--no-web", action="store_true", help="skip the WGS84 GeoJSON export")
     args = ap.parse_args()
 
-    contract, spec = load_yaml(args.contract), load_yaml(args.spec)
+    contract = load_yaml(args.contract)
+    outdir = os.path.join(args.out, str(contract["id"]))
+    spec_path = os.path.join(outdir, "spec.scene.yaml")
+    if not os.path.isfile(spec_path):
+        raise SystemExit(f"{spec_path} does not exist; write the scene spec there first")
+    spec = load_yaml(spec_path)
     tables = parse_contract(contract)
     errs, warns = check_spec(spec, contract, tables)
     for w in warns:
@@ -994,10 +1000,9 @@ def main():
         sys.exit(2)
 
     scene = Scene(spec["scene"])
-    outdir = os.path.join(args.out, str(contract["id"]))
     os.makedirs(outdir, exist_ok=True)
     gpkg = os.path.join(outdir, "preview.gpkg")
-    with open(args.spec, "rb") as f:
+    with open(spec_path, "rb") as f:
         spec_hash = hashlib.sha256(f.read()).hexdigest()
 
     try:
@@ -1008,7 +1013,7 @@ def main():
     write_gpkg(gpkg, contract, spec, tables, built, spec_hash)
     results = verify(gpkg, contract, spec, tables, scene)
 
-    files = [gpkg]
+    files = [spec_path, gpkg]
     spatial_names = spatial_layer_names(gpkg)
     web_files = []
     if not args.no_web:

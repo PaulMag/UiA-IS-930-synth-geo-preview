@@ -13,7 +13,8 @@ The sections below hold project context and working preferences that are not in 
 - Research question (report): how well can AI create a synthetic preview of a geodataset from a data contract,
   without using real data.
 - Example contracts in `contracts/` (cadastral parcels, species observations, flight trajectories, counties,
-  municipalities, Norway population grid, Norway forest-cover grid, Norway buildings). Each has a spec in `specs/`.
+  municipalities, Norway population grid, Norway forest-cover grid, Norway buildings). `specs/` contains
+  version-controlled scene spec examples for reference; the active spec is created at `out/<contract-id>/spec.scene.yaml`.
 
 ## Report (`report/report.tex`)
 
@@ -50,7 +51,8 @@ The sections below hold project context and working preferences that are not in 
 
 - Run commands from the repository root. Setup is `uv sync`. Use `uv run generate`, `uv run catalog` and
   `uv run render`. The catalog needs a local server; stop it when done.
-- `out/` is generated and git-ignored; never edit it by hand.
+- `out/` is git-ignored. The AI writes only `out/<contract-id>/spec.scene.yaml` there; the toolkit generates the
+  rest of each preview bundle. Do not edit generated artifacts by hand.
 - Do not edit the toolkit or a contract just to make a spec pass. If the contract needs something unsupported,
   say so.
 - This is a Windows machine using PowerShell: use backslash paths and Windows-compatible commands.
