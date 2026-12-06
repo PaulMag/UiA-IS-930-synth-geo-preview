@@ -17,6 +17,7 @@
 \tikzset{
     box/.style={draw, rounded corners, align=center, minimum height=1.1cm, text width=2.6cm, font=\small},
     ai/.style={box, fill=blue!10},
+    prompt/.style={box, fill=orange!15},
     tool/.style={box, fill=green!10},
     data/.style={box, fill=gray!10},
     flow/.style={-{Stealth[length=2.5mm]}, thick},
@@ -43,18 +44,23 @@ Brukerne er hovedsakelig ansatte i Kartverket som trenger tilgang til datasett f
 
 Jeg jobber som utvikler i Kartverkets dataplattformteam, og forklaringene på hvordan dataplattformen fungerer bygger på min erfaring der.
 
-Siden mengden datasett er så stor, kan det være vanskelig for brukerne å finne frem, og å vurdere om et datasett er det de leter etter. I dag viser datakatalogen kun informasjon om datasettene som tekst, og har et enkelt tekstbasert søk.
-En visuell preview ved siden av teksten kan gjøre det lettere å se hva slags data et datasett inneholder, og dermed å finne riktig datasett raskere.
+Siden mengden datasett er så stor kan det være vanskelig for brukerne å finne frem og å vurdere om et datasett er det de leter etter. I dag viser datakatalogen kun informasjon om datasettene som tekst, og har et enkelt tekstbasert søk.
+En visuell preview av geometrien ved siden av teksten kan gjøre det lettere å forstå hva slags data et datasett inneholder, og dermed å finne riktig datasett raskere.
 
-Å lage previews av faktiske data er vanskelig av flere grunner: De fleste datasettene er for store til at det er praktisk å rendre uten mye tilpasning, det er vanskelig å lage et design som passer for alle typer data, og aller viktigst: dataene er i utgangspunktet ikke åpne før man aktivt har søkt om tilgang.
-Det er snakk om tusenvis av tabeller med forskjellige typer geometri og størrelser, så det er upraktisk å manuelt lage previews av alle.
+Å lage previews av all geodata i dataplattformen er vanskelig av flere grunner: 
+\begin{itemize}
+\item De fleste datasettene er for store til at det er praktisk å rendre uten mye tilpasning.
+\item Det er vanskelig å lage et design som passer for alle typer data.
+\item Aller viktigst: dataene er i utgangspunktet ikke åpne før man aktivt har søkt om tilgang.
+\item Det er snakk om tusenvis av tabeller med forskjellige typer geometri og størrelser, så det er upraktisk å manuelt lage previews av alle.
+\end{itemize}
 
 Jeg har derfor valgt å jobbe med ideen om syntetisk preview med KI, som jeg presenterte i underveisoppgaven.
-Tanken er at KI-en kan bruke metadata og statistikk som finnes åpent om et datasett til å lage en preview uten å ha tilgang til de faktiske dataene.
+Tanken er at en KI kan bruke metadata og statistikk som finnes åpent om et datasett til å lage en preview uten å ha tilgang til de faktiske dataene.
 
 I dataplattformen i Kartverket har vi et krav om at alle datasett som skal kunne deles må ha en ODCS datakontrakt (Open Data Contract Standard), med visse obligatoriske felter som forteller mye om strukturen til datasettet og hva det inneholder. Disse datakontraktene er åpne og vises allerede i datakatalogen, så jeg har valgt å bruke dem som grunnlag for å generere previews.
 
-Som proof of concept lager jeg en forenklet demo av en datakatalog som viser datakontrakter som representerer tenkte datasett, og som inneholder verktøyene for å enkelt prompte en KI til å lage visuelle previews som representerer hva slags data som finnes i datasettet.
+Som proof of concept har jeg laget en forenklet demo av en datakatalog som viser datakontrakter som representerer tenkte datasett, og som inneholder verktøyene for å enkelt prompte en KI til å lage visuelle previews som representerer hva slags data som finnes i datasettet. Når en preview er generert, vises den i datakatalogen sammen med den tilhørende datakontrakten.
 
 %-------------------------------------------------------------------------------
 \section{Datagrunnlag og datakilder}
@@ -66,20 +72,25 @@ For å unngå å grave i interne datasett og kontrakter i Kartverket for demoen 
 
 %-------------------------------------------------------------------------------
 \section{Løsningsskisse}
-Løsningen er delt i to: KI-en tolker datakontrakten og skriver en enkel spesifikasjon, og et script lager selve previewen. KI-en skriver ikke geometri eller datafiler direkte.
-
+Flyten for å generere en preview har to deler: En KI tolker en datakontrakt og skriver en enkel spesifikasjon til en fil, og et script bruker denne spesifikasjonen til å lage selve previewen.
+Scriptet inneholder forskjellige generator-funksjoner for forskjellige typer data, som punkter, rutenett og polygoner. En del av spesifikasjonen er å velge hvilken generator som skal brukes.
 Figur~\ref{fig:oversikt} viser hele flyten fra datakontrakt til preview i datakatalogen.
+
+Flyten startes ved at en bruker gir et prompt til KI-assistenten, f.eks.: ``Use the synth-geo-preview skill to generate a preview for norway-population-grid.''
+KI-en skriver ikke geometri eller datafiler direkte i denne utførelsen (med det kunne også vært mulig).
 
 \begin{figure}[h!tbp]
     \centering
     \begin{tikzpicture}[node distance=0.9cm]
         \node[data] (kontrakt) {Datakontrakt\\(ODCS YAML)};
-        \node[ai, right=of kontrakt] (ki) {KI skriver\\spesifikasjon};
+        \node[ai, right=of kontrakt] (ki) {KI-assistent\\(med skill)};
+        \node[prompt, above=of ki] (prompt) {Brukerprompt};
         \node[data, right=of ki] (spec) {Scene-spec\\(YAML)};
         \node[tool, below=of spec] (verktoy) {Script\\(Python)};
-        \node[data, left=of verktoy] (preview) {Preview\\(bilde + fil)};
-        \node[tool, left=of preview] (katalog) {Datakatalog};
+        \node[data, left=of verktoy] (preview) {Preview (PNG, GeoPackage, GeoJSON)};
+        \node[tool, left=of preview] (katalog) {Datakatalog\\(viser preview)};
         \draw[flow] (kontrakt) -- (ki);
+        \draw[flow] (prompt) -- (ki);
         \draw[flow] (ki) -- (spec);
         \draw[flow] (spec) -- (verktoy);
         \draw[flow] (verktoy) -- (preview);
@@ -89,7 +100,7 @@ Figur~\ref{fig:oversikt} viser hele flyten fra datakontrakt til preview i dataka
     \label{fig:oversikt}
 \end{figure}
 
-Figur~\ref{fig:verktoy} viser hva scriptet gjør med spesifikasjonen. Hvert steg er deterministisk, så samme spesifikasjon og samme seed gir samme preview. Sjekkene sammenligner resultatet med datakontrakten, for eksempel geometritype, koordinatsystem, dimensjoner og krav om at kolonner ikke kan være tomme.
+Figur~\ref{fig:verktoy} viser hva scriptet gjør med spesifikasjonen. Scriptet bruker randomization med et seed som KI-en setter i spec-fila (du kan endre seed-verdien om du vil). Hvert steg er dermed deterministisk, så samme spesifikasjon og samme seed gir samme preview. Tester validerer etterpå resultatet med datakontrakten, for eksempel geometritype, koordinatsystem, dimensjoner og krav om at kolonner ikke kan være tomme.
 
 \begin{figure}[h!tbp]
     \centering
@@ -99,7 +110,7 @@ Figur~\ref{fig:verktoy} viser hva scriptet gjør med spesifikasjonen. Hvert steg
         \node[tool, right=of gen] (attr) {Lag\\attributter};
         \node[tool, below=of attr] (sjekk) {Valider mot\\kontrakten};
         \node[data, left=of sjekk] (fil) {GeoPackage\\+ rapport};
-        \node[tool, left=of fil] (render) {Render\\til bilde};
+        \node[tool, left=of fil] (render) {Render til bilde (PNG)};
         \draw[flow] (spec) -- (gen);
         \draw[flow] (gen) -- (attr);
         \draw[flow] (attr) -- (sjekk);
@@ -110,7 +121,7 @@ Figur~\ref{fig:verktoy} viser hva scriptet gjør med spesifikasjonen. Hvert steg
     \label{fig:verktoy}
 \end{figure}
 
-Figur~\ref{fig:ansvar} viser arbeidsdelingen mellom KI og fast kode. KI-en får bare skjemaet og metadata, og velger for eksempel type generator og hva slags verdier attributtene skal ha. Alt som må være nøyaktig, som koordinatsystem, geometritype og validering, ligger i det faste programmet.
+Figur~\ref{fig:ansvar} viser arbeidsdelingen mellom KI og fast kode. KI-en får bare skjemaet og metadata via kontrakten, og velger for type generator og hva slags verdier attributtene skal ha. Alt som må være nøyaktig, som koordinatsystem, geometritype og validering, ligger i scriptet.
 
 \begin{figure}[h!tbp]
     \centering
@@ -130,26 +141,29 @@ Figur~\ref{fig:ansvar} viser arbeidsdelingen mellom KI og fast kode. KI-en får 
 
 Scriptet lager tre filtyper som har litt ulike oppgaver.
 
-\paragraph{GeoPackage.} Dette er den fullstendige versjonen av previewen. Formålet med eksperimentet er at de syntetiske dataene skal ha samme struktur som de virkelige, og da trengs et format som kan lagre hele strukturen i datakontrakten. GeoPackage-standarden beskriver en SQLite-database som kan inneholde flere vektortabeller, rasterfliser, tabeller uten geometri og metadata (Open Geospatial Consortium, 2024).
-I den genererte GeoPackage-fila skrives hver geometrikolonne som et eget lag, mens tabeller uten geometri lagres som attributtabeller. GeoPackage støtter også koordinatsystemer og geometrityper med Z-koordinater (Open Geospatial Consortium, 2024). Vi valgte formatet fordi valideringen kan lese den ferdige fila og kontrollere geometritype, CRS og dimensjoner mot kontrakten. Scriptet legger i tillegg inn en merking om at dataene er syntetiske. Det er også mulig å åpne fila direkte i QGIS for å se nærmere på dataene.
+\paragraph{GeoPackage.} Dette er den fullstendige versjonen av previewen. Formålet med eksperimentet er at de syntetiske dataene skal ha samme struktur som de virkelige, og da trengs et format som kan lagre hele strukturen i datakontrakten. En GeoPackage kan inneholde flere vektortabeller, rasterfliser, tabeller uten geometri og metadata (Open Geospatial Consortium, 2024).
+I den genererte GeoPackage-fila skrives hver geometrikolonne som et eget lag, mens tabeller uten geometri lagres som attributtabeller. GeoPackage støtter også koordinatsystemer og geometrityper med Z-koordinater. Med dette formatet kan valideringen lese den ferdige fila og kontrollere geometritype, CRS og dimensjoner mot kontrakten. Scriptet legger i tillegg inn en merking om at dataene er syntetiske. Det er også mulig å åpne fila direkte i QGIS for å se nærmere på den.
 
-Andre mulige formater har andre avveininger. Shapefile har blant annet en grense på ti tegn for feltnavn, svakere støtte for nullverdier, dato/tid og Unicode, og lagres som flere filer (Esri, u.å.). FlatGeobuf lagrer en samling geografiske objekter i én fil (FlatGeobuf, u.å.), mens GeoParquet er tabellorientert og kan ha flere geometrikolonner i samme tabell (GeoParquet, 2024). Ingen av dem fungerer på samme måte som en felles beholder for flere uavhengige romlige og ikke-romlige tabeller; disse måtte i praksis organiseres som flere filer (FlatGeobuf, u.å.; GeoParquet, 2024). GeoPackage virket derfor som den enkleste løsningen for å samle previewets tabeller i én fil.
+Andre muligheter: Shapefile har blant annet en grense på ti tegn for feltnavn, svakere støtte for nullverdier, dato/tid og Unicode, og lagres som flere filer (Esri, u.å.). FlatGeobuf lagrer en samling geografiske objekter i én fil (FlatGeobuf, u.å.), mens GeoParquet er tabellorientert og kan ha flere geometrikolonner i samme tabell (GeoParquet, 2024). Ingen av dem fungerer på samme måte som en felles beholder for flere uavhengige romlige og ikke-romlige tabeller; disse måtte i praksis organiseres som flere filer. GeoPackage virker derfor som den enkleste løsningen for å samle previewets tabeller i én fil.
 
-\paragraph{GeoJSON.} Til den interaktive visningen valgte vi GeoJSON fordi Leaflet har direkte støtte for å vise GeoJSON-objekter og samlinger av objekter på et kart (Leaflet, u.å.). RFC 7946 angir WGS84-lengde- og breddegrader som koordinatsystem (Butler et al., 2016, seksjon 4). Standarden beskriver blant annet FeatureCollection-objekter, men ikke en beholder for flere uavhengige lag og tabeller slik GeoPackage gjør (Butler et al., 2016, seksjon 3).
+\paragraph{GeoJSON.} Til den interaktive visningen i webappen valgte jeg GeoJSON fordi Leaflet har direkte støtte for å vise GeoJSON-objekter og samlinger av objekter på et kart (Leaflet, u.å.). RFC 7946 angir WGS84-lengde- og breddegrader som koordinatsystem (Butler et al., 2016, seksjon 4). Men GeoJSON kan ikke inneholde flere uavhengige lag og tabeller slik GeoPackage gjør (Butler et al., 2016, seksjon 3).
 Scriptet eksporterer derfor hvert geometrilag som en egen GeoJSON-fil; ikke-romlige tabeller blir ikke med i webeksporten. Koordinatene transformeres fra GeoPackage-filens CRS til WGS84, og GeoJSON-filene valideres ikke mot kontrakten. Formatet gir dermed en enkel kopi for kartet, mens kontrollene fortsatt gjøres på GeoPackage-fila.
 
 \paragraph{PNG.} Bildet er en statisk forhåndsvisning som viser alle geometrikolonnene samtidig, uten at man trenger å åpne et kartprogram. Det passer til thumbnails og kan legges inn i dokumenter og oversikter uten ekstra programvare.
 
-Oppsummert er GeoPackage hovedformatet fordi det holder på strukturen i kontrakten, mens GeoJSON og PNG er avledede visninger som passer henholdsvis for nettleseren og for et raskt blikk.
+Oppsummert er GeoPackage hovedformatet fordi det holder på strukturen i kontrakten, mens GeoJSON og PNG er avledede visninger som passer for nettleseren og evt. et raskt blikk.
 
 %-------------------------------------------------------------------------------
 \subsection{Slik prøves prototypen}
 
-Prototypen er åpen og ligger på GitHub: \url{https://github.com/PaulMag/UiA-IS-930-synth-geo-preview}. Derfra kan man laste ned koden og prøve den selv. Dette avsnittet gir en kort innføring, og README-filen i repoet har en mer kortfattet steg-for-steg-oppskrift.
+Prototypen er åpen og ligger på GitHub: \url{https://github.com/PaulMag/UiA-IS-930-synth-geo-preview}. Derfra kan du klone repoet med koden (og denne rapporten) og prøve den selv. Dette avsnittet gir en kort innføring, og README-filen i repoet har en mer kortfattet steg-for-steg-oppskrift.
 
 \subsubsection{Oppsett}
 
-Prototypen er skrevet i Python og bruker pakkehåndtereren \texttt{uv}. Alle avhengigheter, inkludert GDAL som følger med i pakken \texttt{pyogrio}, installeres fra ferdige pakker. Man trenger derfor ikke QGIS eller GDAL på maskinen. Etter at repoet er lastet ned, holder det med én kommando fra rotmappen:
+Prototypen er skrevet i Python og bruker pakkehåndtereren \texttt{uv}.
+Har du ikke \texttt{uv} på din maskin, må du først installere det (\url{https://docs.astral.sh/uv/getting-started/installation/}).
+Alle avhengigheter, inkludert GDAL som følger med i pakken \texttt{pyogrio}, installeres fra ferdige pakker. Man trenger derfor ikke QGIS eller GDAL på maskinen.
+Når du har klonet repoet og installert \texttt{uv} kan du installere alle avhengigheter med å kjøre denne kommandoen fra rotmappen:
 
 \begin{verbatim}
 uv sync
@@ -159,18 +173,20 @@ uv sync
 
 \paragraph{Med KI-assistent.}
 
-Meningen er at en KI-assistent skal lage previewen. Man legger datakontrakten i mappen \texttt{contracts/}, åpner repoet i en KI-assistent som støtter skills, for eksempel GitHub Copilot, og gir en beskjed som denne:
+Hensikten er at en KI-assistent skal lage previewen. Man legger datakontrakter i mappen \texttt{contracts/}, åpner repoet i en KI-assistent som støtter skills, for eksempel GitHub Copilot eller Claude Code, og gir et prompt som dette:
 
 \begin{quote}
 \emph{"Use the synth-geo-preview skill to create a preview for <contract-name>.yaml"}
 (e.g., counties.yaml)
 \end{quote}
 
-Skillen ligger i mappen \texttt{.github/skills/synth-geo-preview/} og forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{out/<contract-id>/spec.scene.yaml}. Både mappen og feltet \texttt{contract} i spesifikasjonen bruker kontraktens ODCS-id. Deretter kjører KI-en scriptet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså aldri ikke selv. Den skriver bare spesifikasjonen. Repoet har ett versjonert scene-eksempel i \texttt{examples/scene-spec.reference.yaml}, kun som referanse.
+Skillen ligger i mappen \texttt{.github/skills/synth-geo-preview/} og forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{out/<contract-id>/spec.scene.yaml}. Deretter kjører KI-en scriptet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså ikke selve geometrien selv, den skriver bare spesifikasjonen. Repoet har ett versjonert scene-eksempel i \texttt{examples/scene-spec.reference.yaml}, kun som referanse.
+
+I repoet ligger det allerede åtte ferdige kontrakter i mappen \texttt{contracts/} som du kan bruke som utgangspunkt for å lage previews. Du kan også prøve å legge til andre kontrakter selv som inneholder beskrivelser av geometrikolonner.
 
 \paragraph{Manuelt.}
 
-Scriptet kan også kjøres for hånd. Repoet har ferdige eksempler på kontrakter og ett scene-eksempel til referanse. For å lage previewen for kontrakten om matrikkelparseller, lag først en kontraktstilpasset spesifikasjon i \texttt{out/cadastral-parcels/spec.scene.yaml} (mappen opprettes ved behov), og kjør:
+Scriptet \emph{kan} også kjøres for hånd. Repoet har ferdige eksempler på kontrakter og ett scene-eksempel til referanse. For å lage previewen for kontrakten om matrikkelparseller, lag først en kontraktstilpasset spesifikasjon i f.eks. \texttt{out/cadastral-parcels/spec.scene.yaml}, og kjør:
 
 {\footnotesize
 \begin{verbatim}
@@ -179,7 +195,7 @@ uv run generate --contract contracts/cadastral-parcels.yaml \
 \end{verbatim}
 }
 
-Programmet leser kontrakten fra \texttt{contracts/cadastral-parcels.yaml} og spesifikasjonen fra \texttt{out/cadastral-parcels/spec.scene.yaml}, genererer geometri og attributter, validerer resultatet mot kontrakten og skriver resten av filene til samme mappe. Preview-bunten inneholder dermed spesifikasjonen som ble brukt, GeoPackage-filen, PNG-bildet, GeoJSON-filer for nettet, en kopi av kontrakten og en rapportfil (\texttt{report.json}). Rapporten inneholder hash av spesifikasjonen, seed og resultatet av hver sjekk. Programmet avslutter med kode 0 når alle sjekker er bestått, 1 når en sjekk feiler og 2 når spesifikasjonen ikke passer til kontrakten. Det gjør at man kan bruke det i automatiserte kjøringer, og at KI-en kan rette spesifikasjonen ut fra feilmeldingene.
+Programmet leser kontrakten fra \texttt{contracts/cadastral-parcels.yaml} og spesifikasjonen fra \texttt{out/cadastral-parcels/spec.scene.yaml}, genererer geometri og attributter, validerer resultatet mot kontrakten og skriver resten av filene til samme mappe. Preview-bunten inneholder dermed spesifikasjonen som ble brukt, GeoPackage-filen, PNG-bildet, GeoJSON-filer, en kopi av kontrakten og en rapportfil (\texttt{report.json}). Rapporten inneholder hash av spesifikasjonen, seed og resultatet av hver sjekk. Programmet avslutter med kode 0 når alle sjekker er bestått, 1 når en sjekk feiler og 2 når spesifikasjonen ikke passer til kontrakten. Det gjør at man kan bruke det i automatiserte kjøringer, og at KI-en kan rette spesifikasjonen ut fra feilmeldingene.
 
 \subsubsection{Se på resultatet}
 
@@ -192,9 +208,11 @@ uv run catalog
 
 Katalogen leser datakontraktene direkte fra \texttt{contracts/}, så alle datasettene vises også før det er laget previews. Navnet hentes fra kontrakten, og kontraktens ODCS-id bestemmer nøkkelen i \texttt{index.json} og mappen i \texttt{out/}. Når en preview finnes, vises den som et tillegg med PNG-bilde, interaktivt kart, valideringssjekker og filer. Kontrakten som vises, er alltid den gjeldende filen fra \texttt{contracts/}; kopien i preview-bunten dokumenterer hvilken kontrakt som ble brukt ved generering. Hvis kilden er endret siden previewen ble laget, merker katalogen previewen som utdatert.
 
-Et klikk på en preview åpner et interaktivt kart (med GeoJSON-filene) der man kan slå hvert lag av og på og se attributter ved å holde musen over et objekt. Man kan også velge å skru på et bakgrunnskart fra OpenStreetMap. Siden dataene er oppdiktet passer de ikke sammen med bakgrunnskartet, men det kan likevel være nyttig for å gi en idé om skala og type lokasjon (siden KI-en bruker kontekst til å plassere previewen på et logisk sted, som by/land). Bakgrunnskartet bruker Leaflet, som lastes fra en CDN, så man trenger nettilgang for å vise det.
+Et klikk på et datasettkort i demokatalogen åpner et interaktivt kart (med GeoJSON-filene) der man kan slå hvert lag av og på og se attributter ved å holde musen over et objekt. Man kan også velge å skru på et bakgrunnskart fra OpenStreetMap. Siden dataene er oppdiktet passer de ikke sammen med bakgrunnskartet, men det kan likevel være nyttig for å gi en idé om skala og type lokasjon (siden KI-en bruker kontekst til å plassere previewen på et logisk sted, som by/land). Bakgrunnskartet bruker Leaflet, som lastes fra en CDN, så man trenger nettilgang for å vise det.
 
 Du kan også direkte åpne bildet \texttt{out/<contract-id>/preview.png}, for et raskt overblikk.
+
+Dersom du allerede har generert previews og vil prøve på nytt kan du slette alt innholdet i \texttt{out/} og så prompte KI-en på nytt til å lage previewene igjen. Du kan sammenligne hvordan datasettene vises i demokatalogen før og etter at du har generert previews. Hver gang du gjør en endring må du refreshe katalogen i browseren (F5). Innholdet i \texttt{contracts/} er sjekka inn i repoet, mens \texttt{out/} er ignorert. \texttt{out/} fungerer i praksis som en database, og i den faktiske implementasjonen bør man kanskje bruke en database i stedet for filsystemet.
 
 %-------------------------------------------------------------------------------
 \section{Begrensninger og mulige forbedringer}
