@@ -17,17 +17,21 @@ uv sync
 ## Create a preview with AI
 
 Put the data contract in `contracts/`, open the repository in an AI assistant that supports skills (for example
-GitHub Copilot) and prompt it:
+GitHub Copilot or Claude Code) and prompt it:
 
 ```
 Use the synth-geo-preview skill to create a preview for counties.yaml.
 ```
 
-The skill (`.github/skills/synth-geo-preview/`) tells the AI to read the contract, write the scene spec to
+The skill tells the AI to read the contract, write the scene spec to
 `out/<contract-id>/spec.scene.yaml`, run the tool below and fix the spec until all checks pass. The ODCS `id`
 names the bundle and is also used in `spec.contract`; the source filename only identifies which contract file to
 read. The spec and generated preview are kept together as one bundle. The AI never writes geometry itself. A single
 [reference scene spec](examples/scene-spec.reference.yaml) shows the format, but is not used as a workflow input.
+
+The skill is stored twice because the assistants look in different places: `.github/skills/synth-geo-preview/`
+(GitHub Copilot) and `.claude/skills/synth-geo-preview/` (Claude Code). Keep the two copies identical. The project
+instructions are in `AGENTS.md`; `CLAUDE.md` imports it for Claude Code.
 
 ## Usage (manual)
 

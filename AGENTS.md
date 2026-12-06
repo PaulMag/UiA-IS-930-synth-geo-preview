@@ -1,7 +1,8 @@
 # Agent instructions
 
 To create a synthetic preview from an Open Data Contract Standard (ODCS) data contract, use the
-`synth-geo-preview` skill in `.github/skills/synth-geo-preview/`.
+`synth-geo-preview` skill in `.github/skills/synth-geo-preview/` (Copilot) or `.claude/skills/synth-geo-preview/` (Claude Code). The two
+copies must stay identical.
 
 The sections below hold project context and working preferences that are not in the skill or the README.
 

@@ -180,7 +180,9 @@ Hensikten er at en KI-assistent skal lage previewen. Man legger datakontrakter i
 (e.g., counties.yaml)
 \end{quote}
 
-Skillen ligger i mappen \texttt{.github/skills/synth-geo-preview/} og forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{out/<contract-id>/spec.scene.yaml}. Deretter kjører KI-en scriptet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså ikke selve geometrien selv, den skriver bare spesifikasjonen. Repoet har ett versjonert scene-eksempel i \texttt{examples/scene-spec.reference.yaml}, kun som referanse.
+Skillen forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{out/<contract-id>/spec.scene.yaml}. Deretter kjører KI-en scriptet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså ikke selve geometrien selv, den skriver bare spesifikasjonen. Repoet har ett versjonert scene-eksempel i \texttt{examples/scene-spec.reference.yaml}, kun som referanse.
+
+Copilot og Claude Code leter etter skills og prosjektinstruksjoner på ulike steder. Skillen ligger derfor i to identiske kopier, i \texttt{.github/skills/synth-geo-preview/} (Copilot) og \texttt{.claude/skills/synth-geo-preview/} (Claude Code). Prosjektinstruksjonene ligger i \texttt{AGENTS.md}, og \texttt{CLAUDE.md} importerer filen for Claude Code. To kopier kan komme ut av synk, men var minste motstands veg for demoen, for å slippe å finne ut av symlinks.
 
 I repoet ligger det allerede åtte ferdige kontrakter i mappen \texttt{contracts/} som du kan bruke som utgangspunkt for å lage previews. Du kan også prøve å legge til andre kontrakter selv som inneholder beskrivelser av geometrikolonner.
 
