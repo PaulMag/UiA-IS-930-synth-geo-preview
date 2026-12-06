@@ -8,7 +8,7 @@ The sections below hold project context and working preferences that are not in 
 ## Project context
 
 - UiA IS-930 project assignment (prosjektoppgave). Idea: an AI reads a data contract and writes a small scene
-  spec; the deterministic toolkit in `src/synth_geo_preview/` generates, validates and renders a synthetic
+  spec; the deterministic Python script in `src/synth_geo_preview/` generates, validates and renders a synthetic
   preview for a data catalog. The AI never writes geometry or data files itself.
 - Example contracts in `contracts/` (cadastral parcels, species observations, flight trajectories, counties,
   municipalities, Norway population grid, Norway forest-cover grid, Norway buildings). The single
