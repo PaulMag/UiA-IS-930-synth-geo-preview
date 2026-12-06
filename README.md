@@ -2,7 +2,7 @@
 
 Prototype for generating **synthetic previews** of non-public geodata for a data catalog. An AI reads an
 [ODCS](https://bitol-io.github.io/open-data-contract-standard/) data contract and writes a small *scene spec*
-(YAML). The `synth-preview` tool turns the spec into a deterministic, validated preview that shows every geometry
+(YAML). The `uv run generate` command turns the spec into a deterministic, validated preview that shows every geometry
 property of the contract.
 
 ## Setup

@@ -204,8 +204,8 @@ Programmet leser kontrakten fra \texttt{contracts/cadastral-parcels.yaml} og spe
 
 \subsubsection{Se på resultatet}
 
-For å se på alle previewene du har laget kan du starte en demo av en datakatalog i form av en lokal webapp. Den består av en Python-server catalog.py med et endepunkt som server previewene til catalog.html. Tanken er at noe tilsvarende kan bygges inn i Kartverkets interne datakatalog.
-For å starta både backend og frontend kan du bruke kommandoen:
+For å se på alle previewene du har laget kan du starte en demo av en datakatalog i form av en lokal webapp. Den består av en Python-server catalog.py med et endepunkt som serverer previewene til catalog.html. Tanken er at noe tilsvarende kan bygges inn i Kartverkets interne datakatalog.
+For å starte både backend og frontend kan du bruke kommandoen:
 
 \begin{verbatim}
 uv run catalog
@@ -217,7 +217,7 @@ Et klikk på et datasettkort i demokatalogen åpner et interaktivt kart (med Geo
 
 Du kan også direkte åpne bildet \texttt{out/<contract-id>/preview.png}, for et raskt overblikk.
 
-Dersom du allerede har generert previews og vil prøve på nytt kan du slette alt innholdet i \texttt{out/} og så prompte KI-en på nytt til å lage previewene igjen. Du kan sammenligne hvordan datasettene vises i demokatalogen før og etter at du har generert previews. Hver gang du gjør en endring må du refreshe katalogen i browseren (F5). Innholdet i \texttt{contracts/} er sjekka inn i repoet, mens \texttt{out/} er ignorert. \texttt{out/} fungerer i praksis som en database, og i den faktiske implementasjonen bør man kanskje bruke en database i stedet for filsystemet.
+Dersom du allerede har generert previews og vil prøve på nytt kan du slette alt innholdet i \texttt{out/} og så prompte KI-en på nytt til å lage previewene igjen. Du kan sammenligne hvordan datasettene vises i demokatalogen før og etter at du har generert previews. Hver gang du gjør en endring må du refreshe katalogen i browseren (F5). Innholdet i \texttt{contracts/} er sjekket inn i repoet, mens \texttt{out/} er ignorert. \texttt{out/} fungerer i praksis som en database, og i den faktiske implementasjonen bør man kanskje bruke en database i stedet for filsystemet.
 
 %-------------------------------------------------------------------------------
 \section{Begrensninger og mulige forbedringer}
@@ -232,12 +232,12 @@ Dette gir en preview som kan følge kontraktens struktur og overordnede tema, me
 
 Et naturlig utgangspunkt er geografisk utstrekning. Bounding box (bbox) er et etablert begrep for koordinatmessig utstrekning, blant annet i GeoJSON og GeoParquet (Butler et al., 2016, seksjon 5; GeoParquet, 2024; PostGIS, u.å.-b). Verdien kan knyttes til en geometrikolonne og oppgis med CRS, dimensjon og enheter.
 En convex hull er et litt mer presist omsluttende område, som er det minste konvekse polygonet som inneholder all geometrien i objektet (PostGIS, u.å.-a).
-En utstrekning kan hjelpe med plassering og skala av previewet. Man kan også lage en footprint i form av en union av alle geometriene, som vil gi en endra mer presis form, men fjerne informasjonen som skiller hver enkelt geometri.
+En utstrekning kan hjelpe med plassering og skala av previewet. Man kan også lage en footprint i form av en union av alle geometriene, som vil gi en mer presis form, men fjerne informasjonen som skiller hver enkelt geometri.
 
 For typisk størrelse på objekter i previewen kan man bruke et gjennomsnitt, median og/eller kvantiler av størrelsene i det ekte datasettet.
 Disse størrelsene kan beregnes for areal og omkrets for polygoner, lengde for linjer og avstand til nærmeste nabo for punkter. Tetthet kan defineres etter geometritype og nevner, for eksempel punkter per km\textsuperscript{2}, linjelengde per km\textsuperscript{2} eller polygonareal som andel av et område. Aggregerte tellinger i et rutenett kan vise om dataene er jevnt fordelt eller klynget.
 
-Andre nyttige statistikker er antall objeker av hver geometritype geometritype (f.eks. POINTS vs POLYGONS), andel manglende eller ugyldige geometrier, antall punkter per geometri, antall hull i polygoner, mål på formkompleksitet som omkrets/areal-forhold, og fractal dimension.
+Andre nyttige statistikker er antall objekter av hver geometritype (f.eks. POINTS vs POLYGONS), andel manglende eller ugyldige geometrier, antall punkter per geometri, antall hull i polygoner, mål på formkompleksitet som omkrets/areal-forhold, og fractal dimension.
 
 Selv aggregerte tall er ikke automatisk ufarlige. En detaljert bbox eller footprint kan avsløre sensitive forekomster, og små kategorier eller rutenettceller kan gjøre det mulig å utlede enkeltobservasjoner.
 Her bør det gjøres en vurdering av metadataene og statistikkene når det gjelder sensitive datasett og vurdere f.eks. grovere geografi og minste antall per gruppe.
@@ -251,16 +251,16 @@ Verken grovere celler eller tilfeldig forskyvning garanterer i seg selv personve
 Datakontrakten passer best for stabile og tilsiktede egenskaper: tabellskjema, CRS, forventet geometritype og eventuelt forventet dekning når dette faktisk er en del av avtalen.
 Målte statistikker endrer seg når dataene oppdateres og hører ikke i datakontrakten.
 Supplerende metadata og statistikker bør derfor lagres separat.
-Noe av det, som bbox, kan beregnes automatisk av Databricks og lagres som metadata i selve Delta-tabellene
+Noe av det, som bbox, kan beregnes automatisk av Databricks og lagres som metadata i selve Delta-tabellene.
 Databricks dokumenterer en \texttt{GEOMETRY}-type (Databricks, 2026c). Delta data skipping samler statistikk per fil, blant annet minimums- og maksimumsverdier, antall nullverdier og radantall, for å kunne hoppe over irrelevante filer (Databricks, 2026a).
-Annen statistikk må vi beregne og lagre separat, f.eks. i en egen tabell. Disse kan beregnes ved behov, f.eks. med en ukentlig jobb eller ved oppdatering av et dataasett.
+Annen statistikk må vi beregne og lagre separat, f.eks. i en egen tabell. Disse kan beregnes ved behov, f.eks. med en ukentlig jobb eller ved oppdatering av et datasett.
 KI-en kan så få både kontrakten og de godkjente metadataene og statistikkene som kontekst, uten å lese enkeltradene.
 
 \subsection{Bonus: Søk i geografisk utstrekning}
 
-Om vi genererer og tilgjengeligjør en geografisk utstrekning for hvert datasett med f.eks. bbox eller convex hull har man også mulighet til å søke etter datasett som overlapper et område eller punkt. Dette kan være nyttig for å finne relevante datasett raskt viss brukeren er interessert i å uforske et spesifikt geografisk område. Dette var også en idé jeg vurderte tidlig i underveisoppgaven her, som ikke har vært fokuset i prosjektoppaven. Denne statistikken kan altså bidra for begge idéene.
+Om vi genererer og tilgjengeligjør en geografisk utstrekning for hvert datasett med f.eks. bbox eller convex hull har man også mulighet til å søke etter datasett som overlapper et område eller punkt. Dette kan være nyttig for å finne relevante datasett raskt viss brukeren er interessert i å utforske et spesifikt geografisk område. Dette var også en idé jeg vurderte tidlig i underveisoppgaven her, som ikke har vært fokuset i prosjektoppgaven. Denne statistikken kan altså bidra for begge idéene.
 
-En geografisk utstrekning kan også visualiseres i datakatogen i tillegg til den genererte previewen.
+En geografisk utstrekning kan også visualiseres i datakatalogen i tillegg til den genererte previewen.
 
 %-------------------------------------------------------------------------------
 \section{Alternative implementasjoner}
@@ -268,15 +268,15 @@ En geografisk utstrekning kan også visualiseres i datakatogen i tillegg til den
 \subsection{Valg av genereringsmetode}
 
 En mulig løsning er å la KI-en lage hele previewet direkte, inkludert geometri og filer. Det ville gjort løsningen mer dynamisk og redusert behovet for et omfattende script med egne generatorer. Jeg har testet dette også og det har fungert. KI-en har da laget et Python-script on-the-fly for å lage GeoPackage-filer, og med skills kan man styre at KI-en bruker de samme Python-bibliotekene, som \texttt{pyogrio}, og tester resultatet mot kontrakten.
-Resultatet blir da mer avhenging av KI-modellen: genereringen tar lengre tid og blir noe mindre forutsigbar. Men nye previews trenger ikke lages så ofte, så det er ikke nødvendigvis et problem.
+Resultatet blir da mer avhengig av KI-modellen: genereringen tar lengre tid og blir noe mindre forutsigbar. Men nye previews trenger ikke lages så ofte, så det er ikke nødvendigvis et problem.
 Et alternativ kan være å bruke script slik vi gjør for de vanligste datatypene, og så ha en regel om at KI-en har lov til å generere egne on-the-fly-scripts ved behov når ingen av de eksisterende modellene i det faste scriptet passer.
 
 I den andre enden kunne et rent script generert previewene etter faste regler, uten KI. Det ville gitt rask og repeterbar generering med tydelig validering. Ulempen er at reglene og spesifikasjonene måtte vedlikeholdes for de mange ulike datasettene, og at løsningen ville vært mindre fleksibel når kontrakter har nye kombinasjoner av geometri og attributter.
 
 \subsection{Bruk av faktiske eller syntetiske data}
 
-Som nevnt er datasettene på dataplattformen i dag ikke åpne, men de de har ulik gradering og noen kan potensielt åpnes for intern bruk uten eksplisitt tilgang viss vi finner en juridisk og teknisk løsning for dette.
-Isåfall kunne man utvidet denne modellen slik at generering av previews kan skje med enten ekte eller syntetiske data, avhengig av tilgang, lisens og godkjenning for hvert datasett. En KI kan fortsatt være nyttig for å trekke ut et fornuftig utvalg av data som skal vises.
+Som nevnt er datasettene på dataplattformen i dag ikke åpne, men de har ulik gradering og noen kan potensielt åpnes for intern bruk uten eksplisitt tilgang hvis vi finner en juridisk og teknisk løsning for dette.
+I så fall kunne man utvidet denne modellen slik at generering av previews kan skje med enten ekte eller syntetiske data, avhengig av tilgang, lisens og godkjenning for hvert datasett. En KI kan fortsatt være nyttig for å trekke ut et fornuftig utvalg av data som skal vises.
 
 \subsection{Integrasjon med Databricks}
 
@@ -289,16 +289,16 @@ I proof-of-concept er den hybride løsningen valgt: KI-en skriver scene-spesifik
 %-------------------------------------------------------------------------------
 \section{Konklusjon}
 
-Å lage previews for demokatalogen i dette prosjetktet var ikke så komplisert. Den mer utfordrende delen av det vil sannsynligvis være om det skalerer til å fungere robust på alle Kartverkets datasett. Det baserer seg også på datakontrakter med detaljerte spesifikasjoner av geometrien, noe vi ikke har helt på plass i Kartverkets dataplattform i dag, men har mulighet til å innføre viss det er verdifullt.
+Å lage previews for demokatalogen i dette prosjektet var ikke så komplisert. Den mer utfordrende delen av det vil sannsynligvis være om det skalerer til å fungere robust på alle Kartverkets datasett. Det baserer seg også på datakontrakter med detaljerte spesifikasjoner av geometrien, noe vi ikke har helt på plass i Kartverkets dataplattform i dag, men har mulighet til å innføre hvis det er verdifullt.
 
 Hvilke av strategiene mtp. KI-bruk og script-generering som er best, er også vanskelig å vite sikkert før vi har testet dem mer i praksis på reelle datasett og kontrakter.
-Det kan hende KI-en er bra nok og at den hybdride løsningen med å lage scene-spesifikasjoner er overengineered og ikke egentlig øker kvaliteten.
+Det kan hende KI-en er bra nok og at den hybride løsningen med å lage scene-spesifikasjoner er overengineered og ikke egentlig øker kvaliteten.
 De få eksempelkontraktene jeg har brukt er muligens for enkle for å gi et klart svar.
 
 %-------------------------------------------------------------------------------
 \section{Bruk av KI}
 
-Jeg har bruk GitHub Copilot Business i prosjektoppgaven.
+Jeg har brukt GitHub Copilot Business i prosjektoppgaven.
 
 \subsection{KI for å lage kode}
 
@@ -345,8 +345,8 @@ Jeg brukte KI til å komme med flere forslag til metadata og statistikker, og ti
     \item Leaflet. (u.å.). \emph{Using GeoJSON with Leaflet}. Hentet 6. desember 2026 fra \url{https://leafletjs.com/examples/geojson/}
     \item Open Geospatial Consortium. (2024). \emph{OGC GeoPackage Encoding Standard} (Version 1.4.0). \url{https://docs.ogc.org/is/12-128r19/12-128r19.html}
     \item OpenStreetMap. (u.å.). \emph{Copyright and license}. Hentet 6. desember 2026 fra \url{https://www.openstreetmap.org/copyright}
-    \item PostGIS. (u.å.-a). \emph{ST\_ConvexHull}. \url{https://postgis.net/docs/ST_ConvexHull.html}
-    \item PostGIS. (u.å.-b). \emph{ST\_Extent}. \url{https://postgis.net/docs/ST_Extent.html}
+    \item PostGIS. (u.å.-a). \emph{ST\_ConvexHull}. Hentet 6. desember 2026 fra \url{https://postgis.net/docs/ST_ConvexHull.html}
+    \item PostGIS. (u.å.-b). \emph{ST\_Extent}. Hentet 6. desember 2026 fra \url{https://postgis.net/docs/ST_Extent.html}
 \end{list}
 }
 
