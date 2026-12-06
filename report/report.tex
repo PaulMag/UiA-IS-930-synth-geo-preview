@@ -32,6 +32,7 @@
 \begin{document}
 
 \maketitle
+\clearpage
 \tableofcontents
 \clearpage
 
@@ -43,6 +44,8 @@ Det er også en intern datakatalog i form av en webapp som brukes til å finne r
 Brukerne er hovedsakelig ansatte i Kartverket som trenger tilgang til datasett for å lage nye dataprodukter, analyser, rapporter, karttjenester, eller dele data videre til eksterne brukere.
 
 Jeg jobber som utvikler i Kartverkets dataplattformteam, og forklaringene på hvordan dataplattformen fungerer bygger på min erfaring der.
+
+Dataplattformen er bygget på Databricks, en skybasert plattform for lagring og analyse av data (Databricks, 2026e). Tabellene lagres i formatet Delta (Databricks, 2026f), og tilgang og metadata styres gjennom Unity Catalog (Databricks, 2026g).
 
 Siden mengden datasett er så stor kan det være vanskelig for brukerne å finne frem og å vurdere om et datasett er det de leter etter. I dag viser datakatalogen kun informasjon om datasettene som tekst, og har et enkelt tekstbasert søk.
 En visuell preview av geometrien ved siden av teksten kan gjøre det lettere å forstå hva slags data et datasett inneholder, og dermed å finne riktig datasett raskere.
@@ -65,7 +68,7 @@ Som proof-of-concept har jeg laget en forenklet demo av en datakatalog som viser
 %-------------------------------------------------------------------------------
 \section{Datagrunnlag og datakilder}
 
-Den eneste faktiske datakilden i dette prosjektet er et bakgrunnskart fra OpenStreetMap.
+Den eneste faktiske datakilden i dette prosjektet er et bakgrunnskart fra OpenStreetMap (OpenStreetMap, u.å.).
 Siden målet er en metode for å lage generiske previews, heller enn å lage et konkret dataprodukt, har det ikke vært direkte behov for andre datakilder.
 I det endelige produktet, om det gjennomføres, vil på et vis \emph{alle} datasett i Kartverkets dataplattform, og deres kontrakter, bli en datakilde.
 For å unngå å grave i interne datasett og kontrakter i Kartverket for demoen er kontraktene jeg bruker her bare oppdiktede eksempler som har likheter med noen av kontraktene som finnes i Kartverket.
@@ -239,7 +242,7 @@ Andre nyttige statistikker er antall objeker av hver geometritype geometritype (
 Selv aggregerte tall er ikke automatisk ufarlige. En detaljert bbox eller footprint kan avsløre sensitive forekomster, og små kategorier eller rutenettceller kan gjøre det mulig å utlede enkeltobservasjoner.
 Her bør det gjøres en vurdering av metadataene og statistikkene når det gjelder sensitive datasett og vurdere f.eks. grovere geografi og minste antall per gruppe.
 
-Hvis previewet i stedet bygger på faktiske data, kan detaljnivået reduseres før dataene vises i de tilfeller der faktiske data er sensitive. For punktdata kan posisjonene for eksempel grupperes i H3-celler (Databricks, 2026c), og previewet kan vise aggregerte tellinger per celle i stedet for de opprinnelige punktene. Grovere celler gir et mindre presist geografisk bilde, men kan fortsatt vise overordnet tetthet og klyngemønster. Ekte data kan også sensureres ved å tilføre tilfeldige variasjoner til koordinater.
+Hvis previewet i stedet bygger på faktiske data, kan detaljnivået reduseres før dataene vises i de tilfeller der faktiske data er sensitive. For punktdata kan posisjonene for eksempel grupperes i H3-celler (Databricks, 2026d), og previewet kan vise aggregerte tellinger per celle i stedet for de opprinnelige punktene. Grovere celler gir et mindre presist geografisk bilde, men kan fortsatt vise overordnet tetthet og klyngemønster. Ekte data kan også sensureres ved å tilføre tilfeldige variasjoner til koordinater.
 
 Verken grovere celler eller tilfeldig forskyvning garanterer i seg selv personvern; særlig små tellinger og sjeldne forekomster må vurderes, og sensitiviteten til de ulike datasettene bør vurderes for å avgjøre i hvilken grad ekte data kan brukes.
 
@@ -249,7 +252,7 @@ Datakontrakten passer best for stabile og tilsiktede egenskaper: tabellskjema, C
 Målte statistikker endrer seg når dataene oppdateres og hører ikke i datakontrakten.
 Supplerende metadata og statistikker bør derfor lagres separat.
 Noe av det, som bbox, kan beregnes automatisk av Databricks og lagres som metadata i selve Delta-tabellene
-Databricks dokumenterer en \texttt{GEOMETRY}-type (Databricks, 2026b). Delta data skipping samler statistikk per fil, blant annet minimums- og maksimumsverdier, antall nullverdier og radantall, for å kunne hoppe over irrelevante filer (Databricks, 2026a).
+Databricks dokumenterer en \texttt{GEOMETRY}-type (Databricks, 2026c). Delta data skipping samler statistikk per fil, blant annet minimums- og maksimumsverdier, antall nullverdier og radantall, for å kunne hoppe over irrelevante filer (Databricks, 2026a).
 Annen statistikk må vi beregne og lagre separat, f.eks. i en egen tabell. Disse kan beregnes ved behov, f.eks. med en ukentlig jobb eller ved oppdatering av et dataasett.
 KI-en kan så få både kontrakten og de godkjente metadataene og statistikkene som kontekst, uten å lese enkeltradene.
 
@@ -277,7 +280,7 @@ Isåfall kunne man utvidet denne modellen slik at generering av previews kan skj
 
 \subsection{Integrasjon med Databricks}
 
-I denne proof-of-concept må brukeren starte en KI-assistent separat og sende prompten; assistenten er ikke integrert i demo-katalogen. I en reell løsning kunne Databricks Genie vært et aktuelt grensesnitt. Genie er Databricks sin egen KI (Databricks, 2026d). Den vil være naturlig å bruke siden den er tett integrert i Databricks der dataene lever i Unity Catalog, der den vil ha tilgang til metadata, indekserte statistikker og selve dataene (i de tilfellene der de evt. er åpne). I den endelige løsningen vil det også være naturlig at et prompt til Genie kjøres automatisk ved opprettelsen av et datasett i stedet for at brukeren selv må skrive det.
+I denne proof-of-concept må brukeren starte en KI-assistent separat og sende prompten; assistenten er ikke integrert i demo-katalogen. I en reell løsning kunne Databricks Genie vært et aktuelt grensesnitt. Genie er Databricks sin egen KI (Databricks, 2026b). Den vil være naturlig å bruke siden den er tett integrert i Databricks der dataene lever i Unity Catalog, der den vil ha tilgang til metadata, indekserte statistikker og selve dataene (i de tilfellene der de evt. er åpne). I den endelige løsningen vil det også være naturlig at et prompt til Genie kjøres automatisk ved opprettelsen av et datasett i stedet for at brukeren selv må skrive det.
 
 \subsection{Valgt retning}
 
@@ -330,14 +333,18 @@ Jeg brukte KI til å komme med flere forslag til metadata og statistikker, og ti
 }
     \item Butler, H., Daly, M., Doyle, A., Gillies, S., Hagen, S., \& Schaub, T. (2016). \emph{The GeoJSON format} (RFC 7946). Internet Engineering Task Force. \url{https://www.rfc-editor.org/rfc/rfc7946}
     \item Databricks. (2026a, 20. oktober). \emph{Data skipping}. \url{https://docs.databricks.com/aws/en/tables/data-skipping}
-    \item Databricks. (2026b, 18. november). \emph{GEOMETRY type}. \url{https://docs.databricks.com/aws/en/sql/language-manual/data-types/geometry-type}
-    \item Databricks. (2026c, 11. september). \emph{H3 geospatial functions}. \url{https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-h3-geospatial-functions}
-    \item Databricks. (2026d, 2. desember). \emph{Genie}. \url{https://docs.databricks.com/aws/en/genie/}
+    \item Databricks. (2026b, 2. desember). \emph{Genie}. \url{https://docs.databricks.com/aws/en/genie/}
+    \item Databricks. (2026c, 18. november). \emph{GEOMETRY type}. \url{https://docs.databricks.com/aws/en/sql/language-manual/data-types/geometry-type}
+    \item Databricks. (2026d, 11. september). \emph{H3 geospatial functions}. \url{https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-h3-geospatial-functions}
+    \item Databricks. (2026e, 29. oktober). \emph{What is Databricks?} \url{https://docs.databricks.com/aws/en/introduction/}
+    \item Databricks. (2026f, 17. november). \emph{What is Delta Lake in Databricks?} \url{https://docs.databricks.com/aws/en/delta/}
+    \item Databricks. (2026g, 11. september). \emph{What is Unity Catalog?} \url{https://docs.databricks.com/aws/en/data-governance/unity-catalog/}
     \item Esri. (u.å.). \emph{Geoprocessing considerations for shapefile output}. ArcGIS Pro documentation. Hentet 6. desember 2026 fra \url{https://doc.esri.com/en/arcgis-pro/latest/tool-reference/appendices/geoprocessing-considerations-for-shapefile-output.html}
     \item FlatGeobuf. (u.å.). \emph{FlatGeobuf}. Hentet 6. desember 2026 fra \url{https://flatgeobuf.org/}
     \item GeoParquet. (2024, 19. juni). \emph{GeoParquet specification} (Version 1.1.0). \url{https://geoparquet.org/releases/v1.1.0/}
     \item Leaflet. (u.å.). \emph{Using GeoJSON with Leaflet}. Hentet 6. desember 2026 fra \url{https://leafletjs.com/examples/geojson/}
     \item Open Geospatial Consortium. (2024). \emph{OGC GeoPackage Encoding Standard} (Version 1.4.0). \url{https://docs.ogc.org/is/12-128r19/12-128r19.html}
+    \item OpenStreetMap. (u.å.). \emph{Copyright and license}. Hentet 6. desember 2026 fra \url{https://www.openstreetmap.org/copyright}
     \item PostGIS. (u.å.-a). \emph{ST\_ConvexHull}. \url{https://postgis.net/docs/ST_ConvexHull.html}
     \item PostGIS. (u.å.-b). \emph{ST\_Extent}. \url{https://postgis.net/docs/ST_Extent.html}
 \end{list}
