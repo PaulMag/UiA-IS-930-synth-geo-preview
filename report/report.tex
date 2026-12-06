@@ -24,7 +24,7 @@
 \renewcommand{\familydefault}{\sfdefault}
 \renewcommand{\baselinestretch}{1.3}
 
-\title{UiA - IS-930 - Prosjektoppgave}
+\title{UiA - IS-930 - Prosjektoppgave\\Syntetisk preview med KI}
 \author{Paul Magnus Sørensen-Clark}
 %\date{November 2026}
 
@@ -37,19 +37,26 @@
 
 %-------------------------------------------------------------------------------
 \section{Problemstilling}
-Kartverket har en dataplattform med et stort antall veldig ulike datasett, de fleste med geometri. Jeg jobber som utvikler på denne plattformen. Når mengden datasett er så stor, kan det være vanskelig for brukerne å finne frem, og å vurdere om et datasett er det de leter etter. I dag har datakatalogen bare tekst som titler, tabellnavn og beskrivelser. En visuell preview ved siden av teksten kan gjøre det lettere å se hva slags data et datasett inneholder, og dermed å finne riktig datasett raskere.
+Kartverket har en dataplattform med et stort antall veldig ulike datasett, de fleste med geometri.
+Det er også en intern datakatalog i form av en webapp som brukes til å finne relevante datasett og søke om tilgang til disse.
+Brukerne er hovedsakelig ansatte i Kartverket som trenger tilgang til datasett for å lage nye dataprodukter, analyser, rapporter, karttjenester, eller dele data videre til eksterne brukere.
 
-Å lage previews av faktiske data er vanskelig av flere grunner: Mange datasett er for store til å rendre, det er vanskelig å lage et design som passer for alle typer data, og mange datasett er ikke åpne. Jeg har derfor valgt å jobbe med ideen om syntetisk preview med KI, som jeg presenterte i underveisoppgaven. Her er det bare skjemaet og metadata som brukes, ikke faktiske data.
+Siden mengden datasett er så stor, kan det være vanskelig for brukerne å finne frem, og å vurdere om et datasett er det de leter etter. I dag viser datakatalogen kun informasjon om datasettene som tekst, og har et enkelt tekstbasert søk.
+En visuell preview ved siden av teksten kan gjøre det lettere å se hva slags data et datasett inneholder, og dermed å finne riktig datasett raskere.
 
-Problemstillingen for oppgaven er:
-\begin{quote}
-    Hvor godt kan KI lage en syntetisk preview av et geodatasett ut fra en datakontrakt, slik at previewen viser hva slags data datasettet inneholder uten å bruke faktiske data?
-\end{quote}
-Som proof of concept lager jeg en verktøykasse der KI skriver en enkel spesifikasjon fra en datakontrakt (Open Data Contract Standard), og et fast program genererer, validerer og rendrer previewen.
+Å lage previews av faktiske data er vanskelig av flere grunner: De fleste datasettene er for store til at det er praktisk å rendre uten mye tilpasning, det er vanskelig å lage et design som passer for alle typer data, og aller viktigst: dataene er i utgangspunktet ikke åpne før man aktivt har søkt om tilgang.
+Det er snakk om tusenvis av tabeller med forskjellige typer geometri og størrelser, så det er upraktisk å manuelt lage previews av alle.
+
+Jeg har derfor valgt å jobbe med ideen om syntetisk preview med KI, som jeg presenterte i underveisoppgaven.
+Tanken er at KI-en kan bruke metadata og statistikk som finnes åpent om et datasett til å lage en preview uten å ha tilgang til de faktiske dataene.
+
+I dataplattformen i Kartverket har vi et krav om at alle datasett som skal kunne deles må ha en ODCS datakontrakt (Open Data Contract Standard), med visse obligatoriske felter som forteller mye om strukturen til datasettet og hva det inneholder. Disse datakontraktene er åpne og vises allerede i datakatalogen, så jeg har valgt å bruke dem som grunnlag for å generere previews.
+
+Som proof of concept lager jeg en forenklet demo av en datakatalog som viser datakontrakter som representerer tenkte datasett, og som inneholder verktøyene for å enkelt prompte en KI til å lage visuelle previews som representerer hva slags data som finnes i datasettet.
 
 %-------------------------------------------------------------------------------
 \section{Løsningsskisse}
-Løsningen er delt i to: KI-en tolker datakontrakten og skriver en enkel spesifikasjon, og et fast program lager selve previewen. KI-en skriver aldri geometri eller datafiler direkte.
+Løsningen er delt i to: KI-en tolker datakontrakten og skriver en enkel spesifikasjon, og et script lager selve previewen. KI-en skriver ikke geometri eller datafiler direkte.
 
 Figur~\ref{fig:oversikt} viser hele flyten fra datakontrakt til preview i datakatalogen.
 
@@ -59,7 +66,7 @@ Figur~\ref{fig:oversikt} viser hele flyten fra datakontrakt til preview i dataka
         \node[data] (kontrakt) {Datakontrakt\\(ODCS YAML)};
         \node[ai, right=of kontrakt] (ki) {KI skriver\\spesifikasjon};
         \node[data, right=of ki] (spec) {Scene-spec\\(YAML)};
-        \node[tool, below=of spec] (verktoy) {Verktøykasse\\(Python)};
+        \node[tool, below=of spec] (verktoy) {Script\\(Python)};
         \node[data, left=of verktoy] (preview) {Preview\\(bilde + fil)};
         \node[tool, left=of preview] (katalog) {Datakatalog};
         \draw[flow] (kontrakt) -- (ki);
@@ -72,7 +79,7 @@ Figur~\ref{fig:oversikt} viser hele flyten fra datakontrakt til preview i dataka
     \label{fig:oversikt}
 \end{figure}
 
-Figur~\ref{fig:verktoy} viser hva verktøykassen gjør med spesifikasjonen. Hvert steg er deterministisk, så samme spesifikasjon og samme seed gir samme preview. Sjekkene sammenligner resultatet med datakontrakten, for eksempel geometritype, koordinatsystem, dimensjoner og krav om at kolonner ikke kan være tomme.
+Figur~\ref{fig:verktoy} viser hva scriptet gjør med spesifikasjonen. Hvert steg er deterministisk, så samme spesifikasjon og samme seed gir samme preview. Sjekkene sammenligner resultatet med datakontrakten, for eksempel geometritype, koordinatsystem, dimensjoner og krav om at kolonner ikke kan være tomme.
 
 \begin{figure}[h!tbp]
     \centering
@@ -89,7 +96,7 @@ Figur~\ref{fig:verktoy} viser hva verktøykassen gjør med spesifikasjonen. Hver
         \draw[flow] (sjekk) -- (fil);
         \draw[flow] (fil) -- (render);
     \end{tikzpicture}
-    \caption{Stegene i verktøykassen.}
+    \caption{Stegene i scriptet.}
     \label{fig:verktoy}
 \end{figure}
 
@@ -99,7 +106,7 @@ Figur~\ref{fig:ansvar} viser arbeidsdelingen mellom KI og fast kode. KI-en får 
     \centering
     \begin{tikzpicture}[node distance=0.6cm]
         \node[ai, text width=5.2cm] (kiboks) {\textbf{KI}\\Leser skjema og beskrivelser\\Velger generator og parametere\\Velger eksempler på attributtverdier};
-        \node[tool, text width=5.2cm, right=1.6cm of kiboks] (kode) {\textbf{Fast program}\\Lager geometri og koordinater\\Holder geometritype og CRS\\Validerer og rendrer};
+        \node[tool, text width=5.2cm, right=1.6cm of kiboks] (kode) {\textbf{Script}\\Lager geometri og koordinater\\Holder geometritype og CRS\\Validerer og rendrer};
         \draw[flow] (kiboks) -- node[above, font=\footnotesize] {spec} (kode);
     \end{tikzpicture}
     \caption{Arbeidsdeling mellom KI og fast kode.}
@@ -109,7 +116,7 @@ Figur~\ref{fig:ansvar} viser arbeidsdelingen mellom KI og fast kode. KI-en får 
 %-------------------------------------------------------------------------------
 \section{Filtyper}
 
-Verktøykassen lager tre filtyper som har litt ulike oppgaver.
+Scriptet lager tre filtyper som har litt ulike oppgaver.
 
 \paragraph{GeoPackage.} Dette er den fullstendige versjonen av previewen. Formålet med eksperimentet er at de syntetiske dataene skal ha samme struktur som de virkelige, og da trengs et format som kan lagre hele strukturen i datakontrakten. En datakontrakt kan ha flere geometrikolonner, tabeller uten geometri, typede kolonner, et bestemt koordinatsystem (for eksempel EPSG:28992 eller EPSG:25833) og 3D-geometri. GeoPackage er en åpen SQLite-fil som kan inneholde det meste av dette i én fil. Vi valgte det fordi valideringen da kan lese filen på nytt og sjekke at geometritype, CRS og dimensjoner stemmer med kontrakten, og fordi merkingen om at dataene er syntetiske kan ligge i filen. Det er også lett å åpne filen i QGIS for å se nærmere på dataene.
 
@@ -145,11 +152,11 @@ Meningen er at en KI-assistent skal lage previewen. Man legger datakontrakten i 
 (e.g., counties.yaml)
 \end{quote}
 
-Skillen ligger i mappen \texttt{.github/skills/synth-geo-preview/} og forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{out/<contract-id>/spec.scene.yaml}. Både mappen og feltet \texttt{contract} i spesifikasjonen bruker kontraktens ODCS-id. Deretter kjører KI-en verktøyet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså aldri geometrien selv. Den skriver bare spesifikasjonen. Repoet har ett versjonert scene-eksempel i \texttt{examples/scene-spec.reference.yaml}, kun som referanse.
+Skillen ligger i mappen \texttt{.github/skills/synth-geo-preview/} og forklarer for KI-en hva stegene og reglene er. KI-en leser kontrakten, velger sted, størrelse og generator, og skriver en scene-spesifikasjon til \texttt{out/<contract-id>/spec.scene.yaml}. Både mappen og feltet \texttt{contract} i spesifikasjonen bruker kontraktens ODCS-id. Deretter kjører KI-en scriptet (se under) og retter spesifikasjonen til alle sjekkene er bestått (se Figur~\ref{fig:oversikt}). KI-en skriver altså aldri ikke selv. Den skriver bare spesifikasjonen. Repoet har ett versjonert scene-eksempel i \texttt{examples/scene-spec.reference.yaml}, kun som referanse.
 
 \subsubsection{Manuelt}
 
-Verktøyet kan også kjøres for hånd. Repoet har ferdige eksempler på kontrakter og ett scene-eksempel til referanse. For å lage previewen for kontrakten om matrikkelparseller, lag først en kontraktstilpasset spesifikasjon i \texttt{out/cadastral-parcels/spec.scene.yaml} (mappen opprettes ved behov), og kjør:
+Scriptet kan også kjøres for hånd. Repoet har ferdige eksempler på kontrakter og ett scene-eksempel til referanse. For å lage previewen for kontrakten om matrikkelparseller, lag først en kontraktstilpasset spesifikasjon i \texttt{out/cadastral-parcels/spec.scene.yaml} (mappen opprettes ved behov), og kjør:
 
 {\footnotesize
 \begin{verbatim}
@@ -199,6 +206,19 @@ Selv aggregerte tall er ikke automatisk ufarlige. En detaljert bbox eller footpr
 Datakontrakten passer best for stabile og tilsiktede egenskaper: semantikk, skjema, CRS, forventet geometritype og eventuelt forventet dekning, romlig oppløsning eller oppdateringsfrekvens når dette faktisk er en del av avtalen. Målte statistikker endrer seg med dataene og bør ikke presenteres som kontraktskrav. Jeg ville lagret supplerende metadata og statistikker separat og versjonert, for eksempel i en Delta-tabell eller metadatafil knyttet til katalog- og tabellnavn. De bør angi tidspunkt, Delta-versjon, geometrikolonne, CRS, enheter og beregningsmetode. KI-en kan så få både kontrakten og de godkjente metadataene og statistikkene som kontekst, uten å lese enkeltradene.
 
 Databricks dokumenterer en \texttt{GEOMETRY}-type og funksjoner for H3-celleindeksering (Databricks, 2026b, 2026c). Delta data skipping samler statistikk per fil, blant annet minimums- og maksimumsverdier, antall nullverdier og radantall, for å kunne hoppe over irrelevante filer (Databricks, 2026a). Dette er ikke en romlig indeks på hvert objekt. Hvis spørringer trenger grov romlig filtrering, kan numeriske bbox-kolonner være kandidater for slik filstatistikk og for liquid clustering; den nøyaktige romlige testen må fortsatt gjøres. Databricks dokumenterer også H3-celle-ID-er som heltall og liquid clustering/data skipping for å samle romlig nærliggende data (Databricks, 2026c, 2026d). Det er en mulig tilnærming til romlig gruppering, men bør ikke forveksles med en innebygd indeks på geometrikolonnen.
+
+%-------------------------------------------------------------------------------
+\section{Alternative implementasjoner}
+
+En mulig løsning er å la KI-en lage hele previewet direkte, inkludert geometri og filer. Det ville gjort løsningen mer dynamisk og redusert behovet for et omfattende script med egne generatorer. Jeg har testet dette også og det har fungert. KI-en har da laget et Python-script on-the-fly for å lage GeoPackage-filer, og med skills kan man styre at KI-en bruker de samme Python-bibliotekene og tester resultatet mot kontrakten.
+Resultatet blir da mer avhenging av KI-modellen: genereringen tar lengre tid og blir noe mindre forutsigbar. Men nye previews trenger ikke lages så ofte, så det er ikke nødvendigvis et problem.
+Et alternativ kan være å bruke scipt slik vi gjør for de vanligste datatypene, og så ha en regel om at KI-en har lov til å generere egne on-the-fly-scripts ved behov når ingen av de eksisterende modellene i det faste scriptet passer.
+
+I den andre enden kunne et rent script generert previewene etter faste regler, uten KI. Det ville gitt rask og repeterbar generering med tydelig validering. Ulempen er at reglene og spesifikasjonene måtte vedlikeholdes for de mange ulike datasettene, og at løsningen ville vært mindre fleksibel når kontrakter har nye kombinasjoner av geometri og attributter.
+
+Som nevnt er datasettene på dataplattformen i dag ikke åpne, men de de har ulik gradering og noen kan potensielt åpnes for intern bruk uten eksplisitt tilgang viss vi finner en juridisk og teknisk løsning for dette.
+Isåfall kunne man utvidet denne modellen slik at generering av previews kan skje med enten ekte eller syntetiske data, avhengig av tilgang, lisens og godkjenning for hvert datasett. En KI kan fortsatt være nyttig for å trekke ut et fornuftig utvalg av data som skal vises.
+
 
 %-------------------------------------------------------------------------------
 \section{Bruk av KI}

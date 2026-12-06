@@ -10,8 +10,6 @@ The sections below hold project context and working preferences that are not in 
 - UiA IS-930 project assignment (prosjektoppgave). Idea: an AI reads a data contract and writes a small scene
   spec; the deterministic toolkit in `src/synth_geo_preview/` generates, validates and renders a synthetic
   preview for a data catalog. The AI never writes geometry or data files itself.
-- Research question (report): how well can AI create a synthetic preview of a geodataset from a data contract,
-  without using real data.
 - Example contracts in `contracts/` (cadastral parcels, species observations, flight trajectories, counties,
   municipalities, Norway population grid, Norway forest-cover grid, Norway buildings). The single
   `examples/scene-spec.reference.yaml` file is a reference; the active spec is created at
