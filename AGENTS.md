@@ -28,6 +28,7 @@ The sections below hold project context and working preferences that are not in 
   are split with a trailing `\`.
 - Keep the report's "Bruk av prototypen" section consistent with the README (the README is terse and says
   exactly what to do; the report explains a bit more about how it works).
+- References must be written in the style of APA 7th (https://www.sikt.no/norsk-apa-referansestil)
 
 ## Design decisions (use these when explaining or documenting)
 
