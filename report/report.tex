@@ -47,7 +47,7 @@ Jeg jobber som utvikler i Kartverkets dataplattformteam, og forklaringene på hv
 Siden mengden datasett er så stor kan det være vanskelig for brukerne å finne frem og å vurdere om et datasett er det de leter etter. I dag viser datakatalogen kun informasjon om datasettene som tekst, og har et enkelt tekstbasert søk.
 En visuell preview av geometrien ved siden av teksten kan gjøre det lettere å forstå hva slags data et datasett inneholder, og dermed å finne riktig datasett raskere.
 
-Å lage previews av all geodata i dataplattformen er vanskelig av flere grunner: 
+Å lage previews av all geodata i dataplattformen er vanskelig av flere grunner:
 \begin{itemize}
 \item De fleste datasettene er for store til at det er praktisk å rendre uten mye tilpasning.
 \item Det er vanskelig å lage et design som passer for alle typer data.
@@ -60,7 +60,7 @@ Tanken er at en KI kan bruke metadata og statistikk som finnes åpent om et data
 
 I dataplattformen i Kartverket har vi et krav om at alle datasett som skal kunne deles må ha en ODCS datakontrakt (Open Data Contract Standard), med visse obligatoriske felter som forteller mye om strukturen til datasettet og hva det inneholder. Disse datakontraktene er åpne og vises allerede i datakatalogen, så jeg har valgt å bruke dem som grunnlag for å generere previews.
 
-Som proof of concept har jeg laget en forenklet demo av en datakatalog som viser datakontrakter som representerer tenkte datasett, og som inneholder verktøyene for å enkelt prompte en KI til å lage visuelle previews som representerer hva slags data som finnes i datasettet. Når en preview er generert, vises den i datakatalogen sammen med den tilhørende datakontrakten.
+Som proof-of-concept har jeg laget en forenklet demo av en datakatalog som viser datakontrakter som representerer tenkte datasett, og som inneholder verktøyene for å enkelt prompte en KI til å lage visuelle previews som representerer hva slags data som finnes i datasettet. Når en preview er generert, vises den i datakatalogen sammen med den tilhørende datakontrakten.
 
 %-------------------------------------------------------------------------------
 \section{Datagrunnlag og datakilder}
@@ -236,22 +236,26 @@ Disse størrelsene kan beregnes for areal og omkrets for polygoner, lengde for l
 
 Andre nyttige statistikker er antall objeker av hver geometritype geometritype (f.eks. POINTS vs POLYGONS), andel manglende eller ugyldige geometrier, antall punkter per geometri, antall hull i polygoner, mål på formkompleksitet som omkrets/areal-forhold, og fractal dimension.
 
-Selv aggregerte tall er ikke automatisk ufarlige. En detaljert bbox eller footprint kan avsløre sensitive forekomster, og små kategorier eller rutenettceller kan gjøre det mulig å utlede enkeltobservasjoner. 
+Selv aggregerte tall er ikke automatisk ufarlige. En detaljert bbox eller footprint kan avsløre sensitive forekomster, og små kategorier eller rutenettceller kan gjøre det mulig å utlede enkeltobservasjoner.
 Her bør det gjøres en vurdering av metadataene og statistikkene når det gjelder sensitive datasett og vurdere f.eks. grovere geografi og minste antall per gruppe.
 
-Hvis previewet i stedet bygger på faktiske data, kan detaljnivået reduseres før dataene vises i de tilfeller der faktiske data er sensitive. For punktdata kan posisjonene for eksempel grupperes i H3-celler (Databricks, 2026c), og previewet kan vise aggregerte tellinger per celle i stedet for de opprinnelige punktene. Grovere celler gir et mindre presist geografisk bilde, men kan fortsatt vise overordnet tetthet og klyngemønster. Ekte data kan også sensureres ved å tilføre tilfeldige variasjoner til koordinater. 
+Hvis previewet i stedet bygger på faktiske data, kan detaljnivået reduseres før dataene vises i de tilfeller der faktiske data er sensitive. For punktdata kan posisjonene for eksempel grupperes i H3-celler (Databricks, 2026c), og previewet kan vise aggregerte tellinger per celle i stedet for de opprinnelige punktene. Grovere celler gir et mindre presist geografisk bilde, men kan fortsatt vise overordnet tetthet og klyngemønster. Ekte data kan også sensureres ved å tilføre tilfeldige variasjoner til koordinater.
 
 Verken grovere celler eller tilfeldig forskyvning garanterer i seg selv personvern; særlig små tellinger og sjeldne forekomster må vurderes, og sensitiviteten til de ulike datasettene bør vurderes for å avgjøre i hvilken grad ekte data kan brukes.
 
 \subsection{Datakontrakt, metadata, statistikker og Delta}
 
-Datakontrakten passer best for stabile og tilsiktede egenskaper: semantikk, skjema, CRS, forventet geometritype og eventuelt forventet dekning, romlig oppløsning eller oppdateringsfrekvens når dette faktisk er en del av avtalen. Målte statistikker endrer seg med dataene og bør ikke presenteres som kontraktskrav. Jeg ville lagret supplerende metadata og statistikker separat og versjonert, for eksempel i en Delta-tabell eller metadatafil knyttet til katalog- og tabellnavn. De bør angi tidspunkt, Delta-versjon, geometrikolonne, CRS, enheter og beregningsmetode. KI-en kan så få både kontrakten og de godkjente metadataene og statistikkene som kontekst, uten å lese enkeltradene.
-
-Databricks dokumenterer en \texttt{GEOMETRY}-type (Databricks, 2026b). Delta data skipping samler statistikk per fil, blant annet minimums- og maksimumsverdier, antall nullverdier og radantall, for å kunne hoppe over irrelevante filer (Databricks, 2026a). Dette er ikke en romlig indeks på hvert objekt.
+Datakontrakten passer best for stabile og tilsiktede egenskaper: tabellskjema, CRS, forventet geometritype og eventuelt forventet dekning når dette faktisk er en del av avtalen.
+Målte statistikker endrer seg når dataene oppdateres og hører ikke i datakontrakten.
+Supplerende metadata og statistikker bør derfor lagres separat.
+Noe av det, som bbox, kan beregnes automatisk av Databricks og lagres som metadata i selve Delta-tabellene
+Databricks dokumenterer en \texttt{GEOMETRY}-type (Databricks, 2026b). Delta data skipping samler statistikk per fil, blant annet minimums- og maksimumsverdier, antall nullverdier og radantall, for å kunne hoppe over irrelevante filer (Databricks, 2026a).
+Annen statistikk må vi beregne og lagre separat, f.eks. i en egen tabell. Disse kan beregnes ved behov, f.eks. med en ukentlig jobb eller ved oppdatering av et dataasett.
+KI-en kan så få både kontrakten og de godkjente metadataene og statistikkene som kontekst, uten å lese enkeltradene.
 
 \subsection{Bonus: Søk i geografisk utstrekning}
 
-Om vi genererer og tilgjengeligjør en geografisk utstrekning for hvert datasett med f.eks. bbox eller convect hull får man også mulighet til å søke etter datasett som overlapper et område eller punkt. Dette kan være nyttig for å finne relevante datasett raskt viss brukeren er interessert i å uforske et spesielt område. Dette var også en idé jeg vurderte tidlig i underveisoppgaven her, som ikke har vært fokuset i prosjektoppaven. Denne statistikken kan altså bidra for begge idéene.
+Om vi genererer og tilgjengeligjør en geografisk utstrekning for hvert datasett med f.eks. bbox eller convex hull har man også mulighet til å søke etter datasett som overlapper et område eller punkt. Dette kan være nyttig for å finne relevante datasett raskt viss brukeren er interessert i å uforske et spesifikt geografisk område. Dette var også en idé jeg vurderte tidlig i underveisoppgaven her, som ikke har vært fokuset i prosjektoppaven. Denne statistikken kan altså bidra for begge idéene.
 
 En geografisk utstrekning kan også visualiseres i datakatogen i tillegg til den genererte previewen.
 
@@ -260,9 +264,9 @@ En geografisk utstrekning kan også visualiseres i datakatogen i tillegg til den
 
 \subsection{Valg av genereringsmetode}
 
-En mulig løsning er å la KI-en lage hele previewet direkte, inkludert geometri og filer. Det ville gjort løsningen mer dynamisk og redusert behovet for et omfattende script med egne generatorer. Jeg har testet dette også og det har fungert. KI-en har da laget et Python-script on-the-fly for å lage GeoPackage-filer, og med skills kan man styre at KI-en bruker de samme Python-bibliotekene og tester resultatet mot kontrakten.
+En mulig løsning er å la KI-en lage hele previewet direkte, inkludert geometri og filer. Det ville gjort løsningen mer dynamisk og redusert behovet for et omfattende script med egne generatorer. Jeg har testet dette også og det har fungert. KI-en har da laget et Python-script on-the-fly for å lage GeoPackage-filer, og med skills kan man styre at KI-en bruker de samme Python-bibliotekene, som \texttt{pyogrio}, og tester resultatet mot kontrakten.
 Resultatet blir da mer avhenging av KI-modellen: genereringen tar lengre tid og blir noe mindre forutsigbar. Men nye previews trenger ikke lages så ofte, så det er ikke nødvendigvis et problem.
-Et alternativ kan være å bruke scipt slik vi gjør for de vanligste datatypene, og så ha en regel om at KI-en har lov til å generere egne on-the-fly-scripts ved behov når ingen av de eksisterende modellene i det faste scriptet passer.
+Et alternativ kan være å bruke script slik vi gjør for de vanligste datatypene, og så ha en regel om at KI-en har lov til å generere egne on-the-fly-scripts ved behov når ingen av de eksisterende modellene i det faste scriptet passer.
 
 I den andre enden kunne et rent script generert previewene etter faste regler, uten KI. Det ville gitt rask og repeterbar generering med tydelig validering. Ulempen er at reglene og spesifikasjonene måtte vedlikeholdes for de mange ulike datasettene, og at løsningen ville vært mindre fleksibel når kontrakter har nye kombinasjoner av geometri og attributter.
 
@@ -273,23 +277,44 @@ Isåfall kunne man utvidet denne modellen slik at generering av previews kan skj
 
 \subsection{Integrasjon med Databricks}
 
-I denne proof of concept må brukeren starte en KI-assistent separat og sende prompten; assistenten er ikke integrert i demo-katalogen. I en reell løsning kunne Databricks Genie vært et aktuelt grensesnitt. Genie er Databricks sin egen KI (Databricks, 2026d). Den vil være naturlig å bruke siden den er tett integrert i Databricks der dataene lever i Unity Catalog, der den vil ha tilgang til metadata indekserte statistikker og selve dataene, i de tilfellene der de er åpne. I den endelige løsningen vil det også være naturlig at et prompt til Genie kjøres automatisk ved opprettelsen av et datasett i stedet for at brukeren selv må skrive det.
+I denne proof-of-concept må brukeren starte en KI-assistent separat og sende prompten; assistenten er ikke integrert i demo-katalogen. I en reell løsning kunne Databricks Genie vært et aktuelt grensesnitt. Genie er Databricks sin egen KI (Databricks, 2026d). Den vil være naturlig å bruke siden den er tett integrert i Databricks der dataene lever i Unity Catalog, der den vil ha tilgang til metadata, indekserte statistikker og selve dataene (i de tilfellene der de evt. er åpne). I den endelige løsningen vil det også være naturlig at et prompt til Genie kjøres automatisk ved opprettelsen av et datasett i stedet for at brukeren selv må skrive det.
 
 \subsection{Valgt retning}
 
-I proof of concept er den hybride løsningen valgt: KI-en skriver scene-spesifikasjonen, mens scriptet genererer og validerer previewet. Det gir en kombinasjon av fleksibel tolkning og repeterbar datagenerering.
+I proof-of-concept er den hybride løsningen valgt: KI-en skriver scene-spesifikasjonen, mens scriptet genererer og validerer previewet. Det gir en kombinasjon av fleksibel tolkning og repeterbar datagenerering.
 
 %-------------------------------------------------------------------------------
 \section{Konklusjon}
 
-Å lage previews for demokatalogen i dette prosjetktet var ikke så komplisert. Den mer utfordrende delen av det vil sannsynligvis være om det skalerer til å fungere robust på alle Kartverkets datasett. Det baserer seg også på datakontrakter med detaljerte spesifikasjoner av geometrien, som sannsynnligvis krever mer enn det vi har i dag.
+Å lage previews for demokatalogen i dette prosjetktet var ikke så komplisert. Den mer utfordrende delen av det vil sannsynligvis være om det skalerer til å fungere robust på alle Kartverkets datasett. Det baserer seg også på datakontrakter med detaljerte spesifikasjoner av geometrien, noe vi ikke har helt på plass i Kartverkets dataplattform i dag, men har mulighet til å innføre viss det er verdifullt.
 
-Hvilke av strategiene mtp. KI-bruk og script-generering som er best, er også vanskelig å vite sikkert før vi har testet dem mer i praksis på reelle datasett og kontrakter. De få eksempelkontraktene jeg har brukt er muligens for enkle for å gi et klart svar.
+Hvilke av strategiene mtp. KI-bruk og script-generering som er best, er også vanskelig å vite sikkert før vi har testet dem mer i praksis på reelle datasett og kontrakter.
+Det kan hende KI-en er bra nok og at den hybdride løsningen med å lage scene-spesifikasjoner er overengineered og ikke egentlig øker kvaliteten.
+De få eksempelkontraktene jeg har brukt er muligens for enkle for å gi et klart svar.
 
 %-------------------------------------------------------------------------------
 \section{Bruk av KI}
 
-\textbf{TODO: Skriv 100--200 ord om hvilke KI-verktøy som ble brukt, hva de ble brukt til, og hva du måtte kontrollere, korrigere eller forkaste. Skill gjerne mellom KI-bruk under utviklingen og KI-bruk når en scene-spesifikasjon lages.}
+Jeg har bruk GitHub Copilot Business i prosjektoppgaven.
+
+\subsection{KI for å lage kode}
+
+Alle delene av koden, \texttt{generate.py}, \texttt{render.py}, \texttt{catalog.py} og \texttt{catalog.html} er hovedsakelig skrevet av KI, etter mine prompts om konseptet.
+Det var KI-en sin idé å skrive tester som validerer genererte GeoPackage-filer mot kontraktene. Dette var en god idé som gjør det lettere å være trygg på at de syntetiske dataene ikke bare er tull.
+KI-en fant og implementerte OpenStreetMap i demokatalogen. Det krevde to forsøk, da den første prøvde å bruke en kilde som ikke var åpent tilgjengelig.
+
+Etter å jobbet en stund med å lage og teste prototypen i en sesjon, slik at KI-en hadde mye kontekst om prosjektet, fikk jeg den også til å opprette skillen \texttt{synth-geo-preview} og instruksjonsfila \texttt{AGENTS.md}. Da kom den opp med gode instruksjoner slik at det var enkelt for en ny KI-sesjon å jobbe videre med prosjektet og å lage previews.
+
+\subsection{KI som en del av løsningen}
+
+KI er også en sentral del av selve idéen og proof-of-conceptet i dette prosjektet. Derfor er skillen \texttt{synth-geo-preview} veldig viktig, og vil måtte brukes om dette skal produksjonssettes en gang. Dette gjelder selv om jeg hadde skrevet koden for hånd.
+
+\subsection{KI for utforskning, brainstorming og rapport}
+
+Jeg har brukt KI aktivt til å brainstorme idéer til hvordan vi skulle implementere løsningen. Jeg fikk den ofte til å reflektere  over ulike forslag og foreslå fordeler og ulemper.
+
+KI er også aktivt brukt til å lage denne rapporten. Jeg fikk den til å komme med forslag til tekst basert på konteksten av prototypen vi bygde og min forklaring av oppgaven og idéen min. Jeg har så iterert på teksten både ved å be KI-en om endringer og ved å skrive om og legge til ting selv.
+Jeg brukte KI til å komme med flere forslag til metadata og statistikker, og til å hjelpe med å finne de formelle begrepene og kilder på mine egne forslag. Jeg gikk gjennom alle begrepene og kildene og sørget for at jeg forsto dem og at de gir mening for use caset i denne prosjektet.
 
 %-------------------------------------------------------------------------------
 \clearpage
