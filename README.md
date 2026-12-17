@@ -34,6 +34,11 @@ writes geometry or data files by hand; the geometry comes from the generator cod
 `generator.py` is run by `uv run generate` in the same Python process, so review it like any other code before
 running it.
 
+Optionally, put aggregate statistics about the real data in `stats/<contract-id>.yaml` (no individual records).
+The skill then uses them for sizes, shapes, spacing and attribute frequencies instead of its own assumptions. The
+suggested statistics per geometry type are listed in the skill's `reference.md`;
+[stats/n50-arealdekke.yaml](stats/n50-arealdekke.yaml) is an illustrative example with invented numbers.
+
 The skill is stored twice because the assistants look in different places: `.github/skills/synth-geo-preview/`
 (GitHub Copilot) and `.claude/skills/synth-geo-preview/` (Claude Code). Keep the two copies identical. The project
 instructions are in `AGENTS.md`; `CLAUDE.md` imports it for Claude Code.
@@ -90,6 +95,7 @@ uv run render data.gpkg -o data.png --legend --label "Synthetic preview"
 - `src/synth_geo_preview/render.py` - PNG renderer
 - `src/synth_geo_preview/catalog.py`, `catalog.html` - demo catalog page and local server
 - `contracts/` - example data contracts (input)
+- `stats/` - optional aggregate statistics per contract id (input)
 - `examples/scene-spec.reference.yaml`, `examples/generator.reference.py` - version-controlled reference bundle
   input for the cadastral-parcels contract (reference only)
 - `out/` - generated previews (git-ignored)

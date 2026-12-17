@@ -49,7 +49,7 @@ pyogrio.set_gdal_config_options(
 )  # keep metadata inside the .gpkg, never in .aux.xml
 
 VERSION = importlib.metadata.version("synth-geo-preview")
-MIN_RECORDS, MAX_RECORDS = 10, 100
+MIN_RECORDS, MAX_RECORDS = 1, 100
 
 SUBTYPES = {
     n.lower(): n

@@ -51,6 +51,9 @@ The sections below hold project context and working preferences that are not in 
   instead of the same shared helpers. The toolkit enforces the contract's structure. Details are in the skill's
   `reference.md`.
 - `generator.py` runs in the toolkit's process; it must be deterministic (only `ctx.rng`) and do no I/O.
+- Optional `stats/<contract-id>.yaml` holds aggregate statistics about the real data (kept out of `contracts/`,
+  which the catalog reads as contracts). Statistics override the AI's assumptions; the generator copies the values
+  it uses into constants. `stats/n50-arealdekke.yaml` is illustrative: its numbers are invented, not Kartverket's.
 - Norwegian building codes are three-digit numeric strings (Geonorge bygningstype, for example 111
   enebolig). The buildings contract uses EPSG:25833; that choice was **not** verified against an official
   Kartverket source.

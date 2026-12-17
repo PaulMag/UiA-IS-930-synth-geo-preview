@@ -6,7 +6,7 @@ Source of truth: `src/synth_geo_preview/generate.py` (`Ctx`, `entity`, `DERIVES`
 ## Generator functions (`out/<contract-id>/generator.py`)
 
 `tables.<name>.generator` names a function in `generator.py`. The toolkit calls it once per table with a `ctx` and
-expects a list of records made with `entity(...)`. The number of records is the table's record count (10-100).
+expects a list of records made with `entity(...)`. The number of records is the table's record count (1-100).
 
 ```python
 from synth_geo_preview.generate import entity, point, poly
@@ -97,9 +97,66 @@ Tips for plausible data:
   that must agree with another table's polygons.
 - Tables in `spec.tables` must be ordered so that tables referenced by `lookup_within` come first.
 
+## Statistics file
+
+Optional: `stats/<contract-id>.yaml`, provided by the data owner next to the contract. It holds aggregate
+statistics computed from the real data, never individual records or coordinates: every value describes at least
+`min_group_size` features. Quantiles are written as `{p10: ..., p50: ..., p90: ...}` (any subset of p01-p99, `min`,
+`max`); histograms as `{bin: share}` with shares summing to 1. Example:
+[stats/n50-arealdekke.yaml](../../../stats/n50-arealdekke.yaml).
+
+```yaml
+stats_version: 1
+contract: <contract-id>
+min_group_size: 10
+tables:
+  <table name>:
+    record_count: ...
+    attributes: {<column>: {...}}
+    geometry: {<column>: {...}}
+```
+
+Suggested statistics. Not every key has to be present; use what is there.
+
+**Every attribute** (`attributes.<column>`): `null_fraction`, `distinct_fraction` or `distinct_count`, plus by
+logical type:
+
+| Type | Statistics |
+|---|---|
+| integer, number | `range`, quantiles, `histogram` |
+| string | `top_values` (share per value), `length` quantiles, `pattern` (for example `"^[0-9]{3}$"`) |
+| date, timestamp | `range`, `by_year` or `by_month` |
+| boolean | `true_fraction` |
+
+**Every geometry column** (`geometry.<column>`): `geometry_type`, `crs`, `null_fraction`, `invalid_fraction`,
+`bbox_wgs84`, `parts_per_feature` (Multi types), and `distribution`: `share_by_region`, `clustering` (method and
+parameters), `cluster_count`, `noise_fraction`, `features_per_cluster`, `cluster_extent_m`.
+
+| Geometry | Size and shape | Relations and layout |
+|---|---|---|
+| Point | `z_m` (3D) | `nearest_neighbour_m`, `clark_evans_ratio` (< 1 clustered, 1 random, > 1 regular), `duplicate_fraction`, `inside_layer` (share inside another layer's polygons) |
+| LineString | `length_m`, `vertex_count`, `segment_length_m`, `sinuosity` (length / start-end distance), `bearing_deg` histogram, `closed_fraction`; 3D: `z_m`, `gradient` | `endpoint_degree` (share of ends that are dangling, or meet 2, 3+ lines), `self_intersection_fraction`, `crossing_fraction` |
+| Polygon | `area_m2`, `perimeter_m`, `vertex_count`, `compactness` (4π·area/perimeter²), `elongation` (long/short side of minimum rotated rectangle), `axis_orientation_deg` histogram (long axis, 0-180 from north); edges: `convexity` (area / convex hull area), `hull_perimeter_ratio` (perimeter / convex hull perimeter), `fractal_dimension` (outer ring, 1 = smooth, higher = more jagged), `turning_angle_deg` (median absolute turn per vertex), `segment_length_m` (median vertex spacing); structure: `mean_width_m` (2·area/perimeter, the width of a strip), `max_width_m` (widest point, largest inscribed circle), `erosion_area_share` (share of area left after shrinking inwards by each distance in metres), `bays_per_feature` (pockets between the outline and its convex hull); holes: `holes_fraction`, `holes_per_holed_feature`, `hole_area_m2`, `hole_area_share` (hole area / outer ring area, features with holes), `hole_elongation` | `overlap_fraction`, `touching_fraction`, `neighbours_per_feature`, `nearest_neighbour_m` (boundary to boundary), `coverage` (share of the area covered; 1 = gap-free tiling), `inside_layer` |
+
+Using statistics:
+- Per-feature distributions are reproduced in the window: draw sizes and shapes from distributions fitted to the
+  quantiles (for example lognormal from p50 and p95) and clip to `min`/`max`. Edge statistics set how jagged the
+  outlines are and how far apart their vertices lie; hole statistics set how many holes to cut and how big.
+- Structure statistics tell what a polygon is made of. A `mean_width_m` much smaller than √area, an
+  `erosion_area_share` that drops to near 0 at a small distance, low `convexity` and several bays mean the feature
+  is a network of narrow corridors of about that width, not a solid blob; elongated holes are the gaps enclosed
+  where corridors meet at both ends. Build such features from their corridors so the statistics come out right,
+  and compare the result's width and erosion with the statistics.
+- Layout statistics choose the window and the count: `cluster_extent_m` and `nearest_neighbour_m` size the window,
+  and the spacing decides how many features fall inside it; `share_by_region` gives the place. Never pack features
+  closer than the statistics allow just to show more of them.
+- Relations are reproduced as rules in the code (no overlap, about this share touching, this spacing).
+- Attribute histograms become weights in the generator or in `choice` rules.
+- `record_count` and national totals are context only; the preview is a window, not the whole dataset.
+
 ## Checks run by `generate` (all must pass)
 
-Layers present for every geometry column; geometry type, CRS and dimensions equal the contract; 10-100 records
+Layers present for every geometry column; geometry type, CRS and dimensions equal the contract; 1-100 records
 per table; required columns have no nulls; primary keys are unique; geometries valid and non-empty; every vertex
 inside the scene window; `geography` columns densified; derived geometries equal their derivation; every layer is
 marked SYNTHETIC=YES.

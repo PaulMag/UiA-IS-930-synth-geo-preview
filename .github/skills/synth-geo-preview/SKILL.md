@@ -32,10 +32,17 @@ Geometry always comes from code you write, never from coordinates or data files 
    - `physicalName`, `description` (this tells you what the data is and where/how big it should look),
    - each property's `logicalType`, `required`, `primaryKey`, `description`, and for geometry/geography columns
      `logicalTypeOptions` (`subType`, `crs`, `dimensions`).
+     If `stats/<contract-id>.yaml` exists, read it too: aggregate statistics about the real data (format in
+     [reference.md](./reference.md#statistics-file)). Statistics take precedence over your own assumptions.
 2. **Choose the scene**: a real-world place that fits the description, a `center` (lon/lat in WGS84) and an
    `extent_m` (side of a square window in metres). Everything is generated inside this window, with no outliers.
    Pick the size from the context: parcels ~1-2 km, a town ~10-20 km, municipalities/counties ~40-150 km, flight
-   tracks ~240 km. The preview must be readable in 400 x 400 px and have **10-100 records per table**.
+   tracks ~240 km. With statistics, place the window inside `bbox_wgs84` (preferably in a region with a large share)
+   and size it from the cluster or spacing statistics. The preview must be readable in 400 x 400 px and have
+   **1-100 records per table**. Prefer a window that shows several features, so the preview shows how they vary
+   and relate, but only if they stay readable at that scale. When the features are large, sparse or far apart
+   relative to their size, show a few or, if needed, a single feature at a readable scale rather than many
+   unreadable specks or a layout denser than the real data. Explain the choice in `scene.description`.
    If the contract's CRS has a limited area of use (for example EPSG:28992 = Netherlands, EPSG:25832 = Central
    Europe/Norway south), the centre must be inside it.
 3. **Decide what the data looks like.** From the table and property descriptions, the geometry types and general
@@ -43,7 +50,11 @@ Geometry always comes from code you write, never from coordinates or data files 
    they are laid out (a gap-free tiling, clusters, along a network, a regular grid, nested inside other features),
    how many fit in the window and how values vary in space. Do not stop to ask about details the contract leaves
    open; pick the most plausible interpretation and write the assumptions in `scene.description`. The contract is
-   the context you are given.
+   the context you are given. With statistics, copy the numbers you use into constants in `generator.py` (a
+   comment names the statistic) and reproduce per-feature distributions (size, shape, orientation, vertex count),
+   relations between features (overlap, touching, spacing) and attribute frequencies. Spatial totals describe the
+   whole dataset; the window shows a typical part of it, so do not try to match `record_count`.
+   Say in `scene.description` which statistics were used and which could not be reproduced.
 4. **Write `out/<contract-id>/generator.py`**: one function per table that returns the records for that table,
    designed as described in [Designing the generator](#designing-the-generator) (interface in
    [reference.md](./reference.md)). Values that depend on the generated layout
@@ -83,7 +94,7 @@ Geometry always comes from code you write, never from coordinates or data files 
   (often off-centre, near coast, rivers, roads or other settlements), and checked to lie inside the feature when the
   contract says so.
 - **Stay inside the window and the record limits:** every vertex inside the square of side `extent_m` around the
-  centre (local coordinates within `±ctx.half`), and **10-100 records per table**.
+  centre (local coordinates within `±ctx.half`), and **1-100 records per table**.
 - **Respect the contract's metadata**: `required` columns never get nulls; `primaryKey` columns must be unique
   (for `from_list` that means at least as many values as records); numbers, dates and booleans must match
   `logicalType`.

@@ -1,0 +1,186 @@
+# Aggregate statistics for n50-arealdekke, computed from land_kartdata.`2_silver_n50`.arealdekke_dyrketmark on Databricks.
+# Measurements in EPSG:25833; every value describes at least 10 features.
+stats_version: 1
+contract: n50-dyrkamark
+computed_at: '2026-12-17'
+min_group_size: 10
+tables:
+  N50 dyrket mark:
+    record_count: 10000
+    attributes:
+      objid:
+        null_fraction: 0.0
+        distinct_fraction: 1.0
+        range:
+        - 67000
+        - 92000
+        quantiles:
+          p05: 67900
+          p25: 69900
+          p50: 72500
+          p75: 75000
+          p95: 77000
+      objtype:
+        null_fraction: 0.0
+        distinct_count: 1
+        top_values:
+          DyrketMark: 1.0
+        length:
+          p10: 10
+          p50: 10
+          p90: 10
+      oppdateringsdato:
+        null_fraction: 0.0
+        range:
+        - '2016-12-02'
+        - '2023-06-16'
+        by_year:
+          '2016': 0.727
+          '2017': 0.032
+          '2018': 0.052
+          '2019': 0.003
+          '2020': 0.107
+          '2021': 0.013
+          '2022': 0.037
+          '2023': 0.029
+    geometry:
+      omrade:
+        null_fraction: 0.0
+        invalid_fraction: 0.0
+        geometry_type: Polygon
+        crs: EPSG:4326
+        bbox_wgs84:
+        - 4.8
+        - 58.5
+        - 30.9
+        - 70.5
+        area_m2:
+          min: 0.61
+          p01: 932
+          p05: 1860
+          p25: 5130
+          p50: 11700
+          p75: 28600
+          p95: 121000
+          p99: 339000
+          max: 4800000
+        perimeter_m:
+          p05: 188
+          p50: 544
+          p95: 2690
+        vertex_count:
+          p10: 16
+          p50: 41
+          p90: 142
+          max: 5500
+        compactness:
+          p10: 0.215
+          p50: 0.496
+          p90: 0.778
+        elongation:
+          p10: 1.16
+          p50: 1.87
+          p90: 3.49
+        axis_orientation_deg:
+          0-30: 0.19
+          30-60: 0.158
+          60-90: 0.169
+          90-120: 0.157
+          120-150: 0.147
+          150-180: 0.179
+        convexity:
+          p10: 0.61
+          p50: 0.84
+          p90: 0.983
+        hull_perimeter_ratio:
+          p10: 1
+          p50: 1.06
+          p90: 1.42
+        fractal_dimension:
+          p10: 1.04
+          p50: 1.08
+          p90: 1.16
+        turning_angle_deg:
+          p10: 8.45
+          p50: 14.7
+          p90: 28.3
+        segment_length_m:
+          p10: 6.62
+          p50: 10.9
+          p90: 23
+        mean_width_m:
+          p10: 21.7
+          p50: 41.6
+          p90: 85.3
+        max_width_m:
+          p10: 35.8
+          p50: 73.6
+          p90: 165
+        erosion_area_share:
+          10:
+            p25: 0.396
+            p50: 0.556
+            p75: 0.688
+          25:
+            p25: 2.73e-05
+            p50: 0.11
+            p75: 0.312
+          50:
+            p25: 0
+            p50: 0
+            p75: 0.0127
+          100:
+            p25: 0
+            p50: 0
+            p75: 0
+        bays_per_feature:
+          p10: 1
+          p50: 2
+          p90: 5
+          max: 10
+        holes_fraction: 0.045
+        holes_per_holed_feature:
+          p50: 1
+          p90: 3
+          max: 29
+        hole_area_m2:
+          p10: 743
+          p50: 3660
+          p90: 14100
+          max: 390000
+        hole_area_share:
+          p10: 0.0135
+          p50: 0.044
+          p90: 0.115
+        hole_elongation:
+          p10: 1.14
+          p50: 1.79
+          p90: 3.12
+        overlap_fraction: 0.0
+        touching_fraction: 0.0
+        neighbours_per_feature:
+          p50: 0
+          p90: 0
+          max: 1
+        nearest_neighbour_m:
+          p10: 23.1
+          p50: 419
+          p90: 2500
+        distribution:
+          clustering:
+            method: connected components of centroids (DBSCAN with min_samples 2)
+            eps_m: 1000.0
+          cluster_count: 1689
+          noise_fraction: 0.365
+          features_per_cluster:
+            p50: 2
+            p90: 5.2
+            max: 110
+          cluster_extent_m:
+            p50: 908
+            p90: 1920
+            max: 14000
+          within_cluster_axis_spread_deg:
+            p50: 33.3
+            p90: 52.3
+
