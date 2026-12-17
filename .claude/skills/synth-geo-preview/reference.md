@@ -1,42 +1,56 @@
-# Scene spec reference
+# Scene spec and generator reference
 
-Source of truth: `src/synth_geo_preview/generate.py` (`GENERATORS`, `DERIVES`, `ATTR_TYPES`, `MEASURES`,
-`check_spec`). If this file and the code disagree, the code wins.
+Source of truth: `src/synth_geo_preview/generate.py` (`Ctx`, `entity`, `DERIVES`, `ATTR_TYPES`,
+`MEASURES`, `check_spec`, `build`). If this file and the code disagree, the code wins.
 
-Generators work in a local metric frame centred on `scene.center` (x = east, y = north, metres) and the toolkit
-projects the result into each column's CRS. `scene.geography_max_segment_m` (default 1000) is the maximum vertex
-spacing for `geography` columns.
+## Generator functions (`out/<contract-id>/generator.py`)
 
-## Generators (`tables.<name>.generator` + `params`)
+`tables.<name>.generator` names a function in `generator.py`. The toolkit calls it once per table with a `ctx` and
+expects a list of records made with `entity(...)`. The number of records is the table's record count (10-100).
 
-| Generator | Produces | `params` |
-|---|---|---|
-| `partition_areas` | Polygons that tile the whole window with shared borders (no gaps or overlaps): countries, counties, municipalities, districts, zones | `splits` (required): list, e.g. `[3, 4]` = 3 regions each split into 4 = 12 polygons; `jitter_m` (default 0) moves the corners, keep it well below the cell size; `fractal_dimension` (default 1.15, range 1.0–1.2): roughness of the borders, 1.0 = straight lines; `vertex_spacing_m` (default extent/400): finest detail of the borders; `first_axis`: `x` or `y` (default `x`) |
-| `block_subdivision` | Polygons: street blocks cut into small irregular parcels (cadastral parcels, buildings, plots) | `columns` (3), `rows` (3), `road_width_m` (12), `jitter_m` (10), `parcels_per_block` `[3, 6]`, `front_back_split_prob` (0.5) |
-| `scatter_points` | Points in Gaussian clusters (observations, sensors, incidents, addresses) | `count` (required), `clusters` (4), `spread_m` (6 % of extent), `margin_m`, `min_separation_m` (0) |
-| `classified_points` | Points grouped into spatial clusters by a categorical class (building types, facility classes, incident categories) | `count` (required), `groups` (required, unique class values), `weights` (one positive weight per group; defaults to equal), `spread_m` (3 % of extent), `margin_m` (defaults to spread), `min_separation_m` (0) |
-| `grid_cells` | CRS-aligned square polygon cells for gridded counts or densities | `rows` (8), `columns` (8), `cell_size_m` (0.8 × extent / max(rows, columns)), `hotspots` (1), `spread_m` (20 % of extent); needs a projected metre-based polygon CRS, and the complete grid must fit inside the scene |
-| `flight_tracks` | 3D LineStrings (Z) around an airport | `runway_heading_deg`, `departure_start_m`, `arrival_touchdown_m`; optional `departures`, `arrivals`, `overflights` |
-| `rows` | Records without geometry (lookup tables, non-spatial tables) | `count` (required) |
+```python
+from synth_geo_preview.generate import entity, point, poly
 
-Record count = number of entities the generator makes (for `partition_areas` the product of `splits`, for
-`grid_cells` it is `rows * columns`, and for `block_subdivision` it depends on the parameters, so check the result).
-It must be 10-100.
+def observations(ctx):
+    return [entity({"main": point(x, y)}, species="...") for x, y in ...]
+```
 
-Generators also expose structural fields that attribute rules can read with `entity_field`:
-`partition_areas`: `path` (e.g. `"2.3"`), `level1`, `level2`, ...; `block_subdivision`: `block`;
-`scatter_points`: `cluster`; `grid_cells`: `row`, `column`, `intensity` (normalized 0–1, higher near synthetic
-hotspots); `classified_points`: `group` (the selected class value); `flight_tracks`: `id`, `kind`.
+- `entity(geoms=None, **fields)`: `geoms` maps a key to a shapely geometry in the local frame; `"main"` is the
+  default key used by `{from: entity}`. Fields are values the spec can read with `entity_field`.
+- Coordinates are in a local metric frame centred on `scene.center` (x = east, y = north, metres). Every vertex must
+  lie within `[-ctx.half, ctx.half]` on both axes. Give 3D geometries real Z values (metres) when the contract has
+  `dimensions: 3`; 2D geometries are lifted to Z = 0 otherwise.
+- The toolkit promotes Point/LineString/Polygon to the Multi type when needed, densifies `geography` columns
+  (`scene.geography_max_segment_m`, default 1000) and projects into each column's CRS.
 
-Need a generator that does not exist (for example lines for roads, or point-in-polygon layouts)? Say so; do not
-fake it with the wrong geometry type.
+`ctx` attributes:
+
+| Attribute | Meaning |
+|---|---|
+| `ctx.rng` | `random.Random` seeded from `seed` and the table name; the only source of randomness to use |
+| `ctx.scene` | `extent`, `half`, `lon`, `lat`; `to_local(lon, lat)` -> (x, y); `ct_to(crs)` / `ct_from(crs)`: pyproj transformers between the local frame and a CRS |
+| `ctx.half` | half the window side in metres |
+| `ctx.params` | the table's `params` from the spec (`{}` if none) |
+| `ctx.table` | the table name |
+| `ctx.crs` | CRS of the table's first `from: entity` geometry column (`None` for tables without geometry) |
+
+Imports from the toolkit are limited to `entity`, `point(x, y)` and `poly(coords)` from
+`synth_geo_preview.generate`. Do not import its other functions: build the geometry with `shapely`, `numpy` (seeded
+from `ctx.rng`), `pyproj`, `math` and the rest of the standard library, written for this contract. Useful shapely
+building blocks include `voronoi_polygons`, `buffer`, `intersection`/`difference`, `unary_union`,
+`affinity.rotate`/`scale`, `segmentize` and `transform`; which ones fit depends on the data. Put the reasoning for
+the layout in a short docstring.
+
+If the contract needs something the toolkit cannot write or check (for example a geometry type it does not
+support), say so; do not fake it with the wrong geometry type.
 
 ## Geometry rules (`tables.<name>.geometry.<column>`)
 
 Every geometry/geography column in the contract needs one rule.
 
-- `{from: entity}`: the generator's geometry. Use it for exactly one column per table.
-- `{derive: <name>, of: <other geometry column>}`: computed from another column of the same record.
+- `{from: entity}`: the function's `"main"` geometry. `{from: entity, geom: <key>}`: another key from `entity(...)`,
+  for tables with several independently generated geometry columns.
+- `{derive: <name>, of: <other geometry column>}`: computed from another (entity-sourced) column of the same record.
 
 | `derive` | Result | Notes |
 |---|---|---|
@@ -63,18 +77,20 @@ null), but **never on `required` columns**. Columns without a rule get a generic
 | `date_range` | `range: ["2026-01-01", "2026-12-31"]` | use for `date` and `timestamp` columns |
 | `boolean` | `p` (0.5) | |
 | `random_string` | `length` (6), `alphabet` | |
-| `entity_field` | `field`: a structural field of the generator | `{type: entity_field, field: level1}` |
-| `scaled_entity_field` | `field` (`intensity` from `grid_cells`), `range: [lo, hi]`, `decimals` (0) | `{type: scaled_entity_field, field: intensity, range: [1, 3000], decimals: 0}`: scale normalized grid intensity to a synthetic count or density range |
+| `entity_field` | `field`: a field returned by the generator function | `{type: entity_field, field: species}`: use it for values that depend on the generated layout |
 | `geometry_measure` | `of`: an entity-sourced geometry column; `measure`: `area` or `length`; `unit`: `m2`, `ha`, `km2` (area) or `m`, `km` (length); `decimals` (3) | `{type: geometry_measure, of: boundary, measure: area, unit: km2}`: use it for any column that is an area or length of the geometry, so the value matches the drawn shape |
 | `lookup_within` | `table`, `geometry`, `of`, `field` | copies `field` from the record of an **earlier** table whose `geometry` polygon contains this record's point `of` |
 
-Tables may optionally configure a numeric polygon colour map with `render: {color_by: <numeric column>, palette: <matplotlib colormap>}`.
-The default numeric palette is `YlOrRd`; use a sequential palette for counts and densities. String or boolean fields can
-colour point layers categorically; choose a discrete palette such as `tab10` or `Set1`. The map legend shows the
-category values, and feature attributes remain available in hover tooltips.
+Tables may optionally configure colouring with `render: {color_by: <column>, palette: <matplotlib colormap>}`.
+Numeric columns colour polygon layers with a colour map (default `YlOrRd`; use a sequential palette for counts and
+densities). String or boolean columns colour point layers categorically; choose a discrete palette such as `tab10`
+or `Set1`. Both the PNG and the catalog map use the same colours, the map legend shows the category values, and
+feature attributes remain available in hover tooltips.
 
 Tips for plausible data:
 - Derive values from the contract's descriptions: units, domains, enumerations, formats (IDs, codes, dates).
+- Values tied to the layout (class per cluster, count per cell, parent area code, track kind) are computed in the
+  generator and read with `entity_field`, so they agree with the geometry.
 - Names that belong together (county and its capital) go in `from_list` lists in the same order, so row *n* of
   both columns refer to each other.
 - Keep related columns consistent. Use `geometry_measure` for areas and lengths, `lookup_within` for values
@@ -88,6 +104,6 @@ per table; required columns have no nulls; primary keys are unique; geometries v
 inside the scene window; `geography` columns densified; derived geometries equal their derivation; every layer is
 marked SYNTHETIC=YES.
 
-Output in `out/<contract-id>/`: `spec.scene.yaml`, `preview.gpkg`, `preview.png`,
-`web/preview__<layer>.geojson`, `contract.yaml`, `report.json`. The bundle directory and the scene spec's
-`contract` value both use the contract's ODCS `id`.
+Output in `out/<contract-id>/`: `spec.scene.yaml`, `generator.py`, `preview.gpkg`, `preview.png`,
+`web/preview__<layer>.geojson`, `contract.yaml`, `report.json` (with SHA-256 of the spec and the generator). The
+bundle directory and the scene spec's `contract` value both use the contract's ODCS `id`.

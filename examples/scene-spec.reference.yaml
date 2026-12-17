@@ -1,5 +1,5 @@
-# Reference only: this spec is tailored to contracts/cadastral-parcels.yaml.
-# Create a contract-specific spec at out/<contract-id>/spec.scene.yaml for the workflow.
+# Reference only: this spec is tailored to contracts/cadastral-parcels.yaml and goes with generator.reference.py.
+# Create contract-specific files at out/<contract-id>/spec.scene.yaml and out/<contract-id>/generator.py.
 spec_version: 1
 contract: cadastral-parcels
 seed: 28923
@@ -14,14 +14,7 @@ scene:
 
 tables:
   parcels:
-    generator: block_subdivision
-    params:
-      columns: 3
-      rows: 3
-      road_width_m: 12
-      parcels_per_block: [3, 6]
-      front_back_split_prob: 0.5
-      jitter_m: 10
+    generator: parcels               # function name in generator.py
     geometry:
       boundary: {from: entity}
       centroid: {derive: centroid, of: boundary}

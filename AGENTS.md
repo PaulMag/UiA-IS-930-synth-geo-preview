@@ -9,12 +9,14 @@ The sections below hold project context and working preferences that are not in 
 ## Project context
 
 - UiA IS-930 project assignment (prosjektoppgave). Idea: an AI reads a data contract and writes a small scene
-  spec; the deterministic Python script in `src/synth_geo_preview/` generates, validates and renders a synthetic
-  preview for a data catalog. The AI never writes geometry or data files itself.
+  spec and a Python generator tailored to that contract; the deterministic Python toolkit in
+  `src/synth_geo_preview/` runs the generator, then validates and renders a synthetic preview for a data catalog.
+  The AI never writes geometry coordinates or data files by hand.
 - Example contracts in `contracts/` (cadastral parcels, species observations, flight trajectories, counties,
-  municipalities, Norway population grid, Norway forest-cover grid, Norway buildings). The single
-  `examples/scene-spec.reference.yaml` file is a reference; the active spec is created at
-  `out/<contract-id>/spec.scene.yaml`. Bundle names and `spec.contract` use the ODCS contract `id`.
+  municipalities, Norway population grid, Norway forest-cover grid, Norway buildings). The files
+  `examples/scene-spec.reference.yaml` and `examples/generator.reference.py` are a reference; the active files are
+  created at `out/<contract-id>/spec.scene.yaml` and `out/<contract-id>/generator.py`. Bundle names and
+  `spec.contract` use the ODCS contract `id`.
 
 ## Report (`report/report.tex`)
 
@@ -42,8 +44,13 @@ The sections below hold project context and working preferences that are not in 
   per file). They are possible but need more work; this is an assessment, not sourced.
 - Colouring (`render.color_by`): numeric fields need a polygon geometry (colour map), categorical string or
   boolean fields need a point geometry (palette with legend). Both PNG and Leaflet use the same colours.
-- `classified_points` is the generic generator for classified points; `grid_cells` for counts or densities
-  on a grid. Details are in the skill's `reference.md`.
+- There is no fixed set of generators. For each contract the AI writes `generator.py` with one function per table,
+  tailored to what the contract describes, and makes reasonable assumptions where the contract is silent (if the
+  result is wrong, the contract gave too little context). Generators import only `entity`, `point` and `poly` from
+  the toolkit and build geometry with shapely/numpy, so different kinds of data get different constructions
+  instead of the same shared helpers. The toolkit enforces the contract's structure. Details are in the skill's
+  `reference.md`.
+- `generator.py` runs in the toolkit's process; it must be deterministic (only `ctx.rng`) and do no I/O.
 - Norwegian building codes are three-digit numeric strings (Geonorge bygningstype, for example 111
   enebolig). The buildings contract uses EPSG:25833; that choice was **not** verified against an official
   Kartverket source.
@@ -52,9 +59,10 @@ The sections below hold project context and working preferences that are not in 
 
 - Run commands from the repository root. Setup is `uv sync`. Use `uv run generate`, `uv run catalog` and
   `uv run render`. The catalog needs a local server; stop it when done.
-- `out/` is git-ignored. The AI writes only `out/<contract-id>/spec.scene.yaml` there; the toolkit
-  generates the rest of each preview bundle. Do not edit generated artifacts by hand.
-- Do not edit the toolkit or a contract just to make a spec pass. If the contract needs something unsupported,
+- `out/` is git-ignored. The AI writes only `out/<contract-id>/spec.scene.yaml` and
+  `out/<contract-id>/generator.py` there; the toolkit generates the rest of each preview bundle. Do not edit
+  generated artifacts by hand.
+- Do not edit the toolkit or a contract just to make a preview pass. If the contract needs something unsupported,
   say so.
 - This is a Windows machine using PowerShell: use backslash paths and Windows-compatible commands.
 - Do not commit unless asked.

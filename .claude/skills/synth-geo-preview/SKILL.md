@@ -1,6 +1,6 @@
 ---
 name: synth-geo-preview
-description: Create a synthetic preview of a geodata dataset from an Open Data Contract Standard (ODCS) YAML data contract. Use when given a contract in contracts/ (or pasted ODCS YAML) and asked to make, generate or update a preview, a sample, synthetic data or a scene spec. You write a scene spec to out/<contract-id>/spec.scene.yaml and run the generate toolkit; you never write geometry or data files by hand.
+description: Create a synthetic preview of a geodata dataset from an Open Data Contract Standard (ODCS) YAML data contract. Use when given a contract in contracts/ (or pasted ODCS YAML) and asked to make, generate or update a preview, a sample, synthetic data, a scene spec or a generator. You write a scene spec and a Python generator module tailored to the contract to out/<contract-id>/ and run the generate toolkit; you never write geometry or data files by hand.
 ---
 
 # Synthetic geodata preview from a data contract
@@ -8,12 +8,21 @@ description: Create a synthetic preview of a geodata dataset from an Open Data C
 The real data is not available. The preview is made-up data that has exactly the same structure as the real data
 (same tables, columns, geometry types, CRS and dimensions), shown at a glance in a 400 x 400 px render.
 
-You do **not** generate the data. You write a small YAML **scene spec**. The toolkit in
-`src/synth_geo_preview/generate.py` builds, validates and renders the preview deterministically.
+You write two files in `out/<contract-id>/`. The toolkit (`src/synth_geo_preview/generate.py`) does the rest
+(it runs your code, projects to the contract's CRS, writes, validates and renders) deterministically:
+
+- **`generator.py`**: one Python function per table that builds that table's records (geometry plus any
+  structural values). Write it **for this contract**. There is no fixed set of generators to choose from: design the
+  shapes, layout, density and spatial variation so they look like plausible real data of the kind the contract
+  describes.
+- **`spec.scene.yaml`**: the scene (place and window), seed, which function builds each table, how geometry
+  columns map to the function's output, attribute rules and optional colouring.
 
 ```
-contracts/<filename>.yaml  --(you read)-->  out/<contract-id>/spec.scene.yaml  --(uv run generate)-->  out/<contract-id>/
+contracts/<filename>.yaml  --(you read)-->  out/<contract-id>/spec.scene.yaml + generator.py  --(uv run generate)-->  out/<contract-id>/
 ```
+
+Geometry always comes from code you write, never from coordinates or data files written by hand.
 
 ## Steps
 
@@ -29,107 +38,123 @@ contracts/<filename>.yaml  --(you read)-->  out/<contract-id>/spec.scene.yaml  -
    tracks ~240 km. The preview must be readable in 400 x 400 px and have **10-100 records per table**.
    If the contract's CRS has a limited area of use (for example EPSG:28992 = Netherlands, EPSG:25832 = Central
    Europe/Norway south), the centre must be inside it.
-3. **Pick a generator per table** and **a rule for every geometry column** (see [reference.md](./reference.md)).
-   For regular gridded counts or densities, use `grid_cells`; set its cell size and dimensions so there are 10–100 cells, then use `scaled_entity_field` to map the generator's normalized spatial intensity to a plausible synthetic count/density range. Add `render.color_by` for a sequential colour map so the spatial variation is visible.
-   For point datasets classified into groups, use `classified_points` with a `groups` list and optional weights, map its
-   `group` structural field to the contract's category/code attribute, and set `render.color_by` to that property with
-   a discrete palette such as `tab10`. Categorical point colours and a category legend are shown in both previews.
-4. **Write an attribute rule for every non-geometry column**, using values that are realistic for the
-   description (real-sounding names, plausible ranges, sensible dates). See [reference.md](./reference.md).
-5. **Save** the contract-specific spec as `out/<contract-id>/spec.scene.yaml`. Create `out/<contract-id>/` if it
-   does not exist. For syntax and structure only, see the [reference scene spec](../../../examples/scene-spec.reference.yaml);
-   it is tailored to the cadastral-parcels contract and must not be used as the workflow input for another contract.
-6. **Run and fix until every check passes** (run from the repository root):
+3. **Decide what the data looks like.** From the table and property descriptions, the geometry types and general
+   domain knowledge, make reasonable assumptions: what the real objects are, their shape and typical size, how
+   they are laid out (a gap-free tiling, clusters, along a network, a regular grid, nested inside other features),
+   how many fit in the window and how values vary in space. Do not stop to ask about details the contract leaves
+   open; pick the most plausible interpretation and write the assumptions in `scene.description`. The contract is
+   the context you are given.
+4. **Write `out/<contract-id>/generator.py`**: one function per table that returns the records for that table,
+   designed as described in [Designing the generator](#designing-the-generator) (interface in
+   [reference.md](./reference.md)). Values that depend on the generated layout
+   (the class of a point cluster, the count in a grid cell, the kind of a flight track, a parent area code) are
+   computed here and returned as entity fields.
+5. **Write an attribute rule for every non-geometry column** in the spec, using values that are realistic for the
+   description (real-sounding names, plausible ranges, sensible dates). Use `entity_field` for values computed by
+   the generator. See [reference.md](./reference.md).
+6. **Save** the spec as `out/<contract-id>/spec.scene.yaml` next to `generator.py`. Create `out/<contract-id>/` if it
+   does not exist. For format only, see the [reference scene spec](../../../examples/scene-spec.reference.yaml) and
+   [reference generator](../../../examples/generator.reference.py); they are tailored to the cadastral-parcels
+   contract and must not be copied for another contract.
+7. **Run and fix until every check passes** (run from the repository root):
    ```
    uv run generate --contract contracts/<filename>.yaml --out out
    ```
-   Exit code `0` = all checks passed, `1` = a check failed (fix the spec and re-run), `2` = the spec is invalid
-   for the contract (the messages say what to change). Warnings such as "no attribute rule" mean you missed a
-   column; fix them too.
-7. **Look at the result**: `out/<contract-id>/preview.png` must show *every* geometry column. Optionally view it in the
-   catalog with `uv run catalog`.
+   Exit code `0` = all checks passed, `1` = a check failed (fix the generator or spec and re-run), `2` = the spec
+   is invalid for the contract or `generator.py` failed (the messages and traceback say what to change). Warnings
+   such as "no attribute rule" mean you missed a column; fix them too.
+8. **Look at the result**: `out/<contract-id>/preview.png` must show _every_ geometry column and look like the kind
+   of data the contract describes. If it does not, improve the generator. Optionally view it in the catalog with
+   `uv run catalog`.
 
 ## Hard rules
 
 - **Geometry type is strict.** The generated geometry must match the contract: same `subType`, `crs` and
-  `dimensions` (2 or 3). A Polygon column never gets lines or points. A `MultiPolygon` column accepts the
-  Polygon generators (they are promoted automatically). The toolkit enforces this, so a failed check means your
-  spec is wrong, not the toolkit.
+  `dimensions` (2 or 3). A Polygon column never gets lines or points. A Point, LineString or Polygon is promoted
+  automatically to its Multi type when the column needs it. The toolkit enforces this, so a failed check means your
+  generator or spec is wrong, not the toolkit.
 - **Every geometry column must be shown.** Each geometry/geography property needs an entry under `geometry:`.
-  If a table has a second geometry column (for example a centroid or capital point), derive it from the main one.
   Do not leave any out.
-- **Only one geometry is produced per entity** (`from: entity`). A second geometry column in the same table must
-  use `derive:` (`centroid`, `point_on_surface`, `start_point`, `end_point`); use `point_on_surface` instead of
-  `centroid` when the point must lie inside the polygon (a capital, a seat, a label point).
+- **Geometry rules:** `{from: entity}` takes the function's `"main"` geometry; `{from: entity, geom: <key>}` takes
+  another key the function returned. `{derive: ..., of: <column>}` computes a point from another column
+  (`centroid`, `point_on_surface`, `start_point`, `end_point`); use `point_on_surface` instead of `centroid` when
+  the point must lie inside the polygon (a capital, a seat, a label point).
+- **Stay inside the window and the record limits:** every vertex inside the square of side `extent_m` around the
+  centre (local coordinates within `±ctx.half`), and **10-100 records per table**.
 - **Respect the contract's metadata**: `required` columns never get nulls; `primaryKey` columns must be unique
   (for `from_list` that means at least as many values as records); numbers, dates and booleans must match
   `logicalType`.
-- **Keep it synthetic and honest**: names may be real-sounding but the data is invented. Do not copy real
+- **Deterministic code:** use only `ctx.rng` for randomness (or a generator seeded from it). No unseeded
+  `random`/`numpy` randomness, clock, environment, files or network; the same seed and files give the same preview.
+- **Generator code only computes and returns records.** It runs inside the toolkit's process: no file or network
+  I/O, no subprocesses, no imports beyond the Python standard library, `shapely`, `numpy`, `pyproj` and
+  `entity`/`point`/`poly` from `synth_geo_preview.generate`.
+- **Keep it synthetic and honest**: names may be real-sounding but the data is invented. Do not copy or load real
   records. The toolkit stamps the output as SYNTHETIC; do not remove that.
-- **Do not edit the toolkit or the contract** to make a spec pass. If something the contract needs is not
-  supported, say so and stop instead of working around it.
-- The scene spec at `out/<contract-id>/spec.scene.yaml` is the only file the AI writes in `out/`; the toolkit generates
-  the rest of the bundle. `out/` is git-ignored.
+- **Do not edit the toolkit or the contract** to make a preview pass. If the contract needs something the toolkit
+  cannot write or check (for example an unsupported geometry type), say so and stop instead of working around it.
+- `spec.scene.yaml` and `generator.py` in `out/<contract-id>/` are the only files the AI writes in `out/`; the
+  toolkit generates the rest of the bundle. `out/` is git-ignored.
 
 ## Spec skeleton
 
 ```yaml
 spec_version: 1
-contract: <contract-id>            # must equal the contract's `id`
-seed: 12345                        # any integer; same seed = same preview
+contract: <contract-id> # must equal the contract's `id`
+seed: 12345 # any integer; same seed = same preview
 label: "Synthetic preview"
 
 scene:
   description: >
-    Why this place and window size.
-  center: {lon: 8.00, lat: 58.15}  # WGS84
-  extent_m: 40000                  # side of the square window, metres
+    Why this place and window size; what the data is assumed to look like and why.
+  center: { lon: 8.00, lat: 58.15 } # WGS84
+  extent_m: 40000 # side of the square window, metres
 
 tables:
-  <table name>:                    # every table in the contract, by `name` (not physicalName)
-    generator: partition_areas     # see reference.md
-    # always set fractal_dimension for partition_areas (see below)
-    params: {splits: [3, 4], jitter_m: 2500, fractal_dimension: 1.15}
+  <table name>: # every table in the contract, by `name` (not physicalName)
+    generator: <function name> # a function in generator.py
+    params: {} # optional, passed to the function as ctx.params
     geometry:
-      <geometry column>: {from: entity}
-      <second geometry column>: {derive: point_on_surface, of: <geometry column>}
+      <geometry column>: { from: entity }
+      <second geometry column>:
+        { derive: point_on_surface, of: <geometry column> }
     attributes:
-      <column>: {type: from_list, values: [...]}
+      <column>: { type: from_list, values: [...] }
+      <column computed by the generator>: { type: entity_field, field: <field> }
+    render: { color_by: <column>, palette: YlOrRd } # optional, see reference.md
 ```
 
-For a gridded count or density contract, the table can instead use this pattern:
+## Generator skeleton
 
-```yaml
-tables:
-  <table name>:
-    generator: grid_cells
-    params: {rows: 10, columns: 10, cell_size_m: 1000, hotspots: 2, spread_m: 2500}
-    geometry:
-      <polygon column>: {from: entity}
-    attributes:
-      <cell id>: {type: pattern, pattern: "CELL-{row:02d}-{column:02d}"}
-      <count or density column>: {type: scaled_entity_field, field: intensity, range: [1, 3000], decimals: 0}
-    render: {color_by: <count or density column>, palette: YlOrRd}
+```python
+"""Synthetic preview generator for <contract-id>: what is generated and why it looks like this."""
+from synth_geo_preview.generate import entity, point, poly
+
+
+def <function name>(ctx):
+    rng, half = ctx.rng, ctx.half              # local frame: x east, y north, metres, inside [-half, half]
+    records = []
+    for i in range(...):
+        geom = ...                             # shapely geometry built for this kind of data
+        records.append(entity({"main": geom}, kind=..., count=...))
+    return records
 ```
 
-`rows * columns` must be between 10 and 100. The cells are snapped to the polygon geometry's projected, metre-based
-CRS grid, so leave margin in `scene.extent_m` for the aligned grid to fit. `grid_cells` creates a synthetic hotspot
-pattern, not a reconstruction of actual counts; choose a plausible numeric range from the contract and describe
-the invented preview honestly.
+Tables without geometry return `[entity(field=...) for ...]` (or `entity()` without fields).
 
-## Choosing `fractal_dimension` (partition_areas)
+## Designing the generator
 
-Always put `fractal_dimension` in the `params` of a `partition_areas` table. It controls how jagged the borders are
-(1.0 = straight, higher = more wiggly; allowed 1.0–1.2). Pick it from what the contract describes:
+There are no recipes. Design each function from this contract's description:
 
-| Borders described as | Value |
-|---|---|
-| Surveyed, geometric, administrative lines (cadastral zones, planning areas, postal zones) | 1.0–1.05 |
-| Typical administrative borders, no hint (counties, municipalities, districts) | 1.10–1.15 |
-| Follow natural features: rivers, coastlines, ridges, fjords, forest edges, watersheds | 1.15–1.2 |
+1. Write down (in the module docstring) what the real features are and the **two or three visual traits** that make
+   them recognisable at 400 x 400 px: for example how big they are and how much that varies, whether they cover
+   the area or leave gaps, how their edges look, how they relate to terrain, coast, roads or each other, and how
+   attribute values vary in space.
+2. Choose a construction that produces exactly those traits. Different kinds of data should get different
+   constructions; datasets that only share a geometry type (for example counties, municipalities and survey
+   districts are all polygons) still differ in scale, shape, hierarchy and border character.
+3. Check the PNG against the traits you wrote down, not only against the checks.
 
-Mention the choice and why in `scene.description`.
-
-The repository has one [reference scene spec](../../../examples/scene-spec.reference.yaml). It demonstrates
-`block_subdivision` and a derived geometry; it is for reference only, not a workflow input. Full option lists are in
+Do not open or reuse `generator.py` from other bundles in `out/`, and do not copy the reference generator; each
+contract gets a generator written from scratch. The full interface and rule options are in
 [reference.md](./reference.md).
