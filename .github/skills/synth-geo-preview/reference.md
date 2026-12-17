@@ -55,7 +55,7 @@ Every geometry/geography column in the contract needs one rule.
 | `derive` | Result | Notes |
 |---|---|---|
 | `centroid` | Point | may fall outside concave polygons |
-| `point_on_surface` | Point | always inside the polygon; best for capitals, seats and labels |
+| `point_on_surface` | Point | always inside the polygon, near its middle; for label points, not for real places such as capitals |
 | `start_point` | Point | first vertex of a line column |
 | `end_point` | Point | last vertex of a line column |
 

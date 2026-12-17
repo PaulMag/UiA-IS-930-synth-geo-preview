@@ -77,8 +77,11 @@ Geometry always comes from code you write, never from coordinates or data files 
   Do not leave any out.
 - **Geometry rules:** `{from: entity}` takes the function's `"main"` geometry; `{from: entity, geom: <key>}` takes
   another key the function returned. `{derive: ..., of: <column>}` computes a point from another column
-  (`centroid`, `point_on_surface`, `start_point`, `end_point`); use `point_on_surface` instead of `centroid` when
-  the point must lie inside the polygon (a capital, a seat, a label point).
+  (`centroid`, `point_on_surface`, `start_point`, `end_point`). Use `derive` only when the column really is that
+  computed point (a centroid, a label point, a track's start or end). Real places inside a feature (a capital, a
+  seat, a station) are generated in the function as their own geometry, placed where such places plausibly are
+  (often off-centre, near coast, rivers, roads or other settlements), and checked to lie inside the feature when the
+  contract says so.
 - **Stay inside the window and the record limits:** every vertex inside the square of side `extent_m` around the
   centre (local coordinates within `±ctx.half`), and **10-100 records per table**.
 - **Respect the contract's metadata**: `required` columns never get nulls; `primaryKey` columns must be unique
@@ -116,8 +119,7 @@ tables:
     params: {} # optional, passed to the function as ctx.params
     geometry:
       <geometry column>: { from: entity }
-      <second geometry column>:
-        { derive: point_on_surface, of: <geometry column> }
+      <second geometry column>: { from: entity, geom: <key> } # or { derive: centroid, of: <geometry column> }
     attributes:
       <column>: { type: from_list, values: [...] }
       <column computed by the generator>: { type: entity_field, field: <field> }
