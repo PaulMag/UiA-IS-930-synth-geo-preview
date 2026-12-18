@@ -1,0 +1,36 @@
+version: 1.0.0
+kind: DataContract
+apiVersion: v3.1.0
+id: n50-alpinbakke
+status: active
+servers:
+- server: databricks
+  type: databricks
+  catalog: land_kartdata
+  schema: 2_silver_n50
+dataProduct: N50 Kartdata arealdekke
+description:
+  purpose: Arealdekke for N50 Kartdata. Inneholder alle vannrelaterte objekter, samt
+    naturlige og menneskeskapte arealtyper som myr, skog, bebyggelse, industriområde
+    osv. I tillegg finnes punktobjekter som tregrupper, foss, skjær og lufthavn. Tilpasset
+    kartvisninger i målestokksområder rundt 1:50 000.
+schema:
+- name: N50 alpinbakke
+  physicalType: table
+  physicalName: arealdekke_alpinbakke
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    description: Nedfart for ski med permanent karakter. Ryddede traseer ca. 30-100 m brede ned en fjellside; nedfarter i samme anlegg er ofte slått sammen til ett forgreinet polygon som samles ved bunnområdet, og hull er skog mellom nedfartene.
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date

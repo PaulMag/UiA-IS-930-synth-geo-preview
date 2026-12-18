@@ -6,7 +6,7 @@
 
 # COMMAND ----------
 
-# MAGIC %pip install shapely pyproj pyyaml
+# MAGIC %pip install shapely pyproj pyyaml scipy scikit-image
 
 # COMMAND ----------
 
@@ -24,6 +24,7 @@ dbutils.widgets.text("cluster_eps_m", "1000", "Cluster distance between centroid
 dbutils.widgets.text(
     "erosion_distances_m", "10,25,50,100", "Inward buffer distances for erosion (m)"
 )
+dbutils.widgets.text("skeleton_cell_m", "5", "Raster cell size for centreline measures (m)")
 dbutils.widgets.text(
     "regions_table", "", "Optional region polygons (same encoding and CRS)"
 )
@@ -46,6 +47,8 @@ import shapely
 import yaml
 from pyproj import Transformer
 from pyspark.sql import functions as F
+from scipy import ndimage
+from skimage.morphology import skeletonize
 
 W = dbutils.widgets.get
 TABLE, GEOM_COL, FMT = W("table"), W("geometry_column"), W("geometry_format")
@@ -54,6 +57,9 @@ CONTRACT_ID, CONTRACT_TABLE = W("contract_id"), W("contract_table")
 MIN = int(W("min_group_size"))
 EPS = float(W("cluster_eps_m"))
 EROSION = [float(d) for d in W("erosion_distances_m").split(",") if d.strip()]
+CELL = float(W("skeleton_cell_m"))
+MAX_CELLS = 1_000_000  # larger features get a coarser cell
+KERNEL = np.ones((3, 3), int)
 REGIONS, REGION_NAME, REGION_GEOM = (
     W("regions_table"),
     W("regions_name_column"),
@@ -235,6 +241,104 @@ def max_width(geom):
     return 2 * polylabel(p, tol).distance(p.boundary)
 
 
+def neighbour_count(mask):
+    return ndimage.convolve(mask.astype(int), KERNEL, mode="constant") - mask
+
+
+def path_length(mask, cell):
+    """Length of 8-connected pixel paths; a diagonal step counts only where no orthogonal step joins the pixels."""
+    m = mask
+    orth = (m[1:, :] & m[:-1, :]).sum() + (m[:, 1:] & m[:, :-1]).sum()
+    d1 = m[1:, 1:] & m[:-1, :-1] & ~m[1:, :-1] & ~m[:-1, 1:]
+    d2 = m[1:, :-1] & m[:-1, 1:] & ~m[1:, 1:] & ~m[:-1, :-1]
+    return cell * (orth + math.sqrt(2) * (d1.sum() + d2.sum()))
+
+
+def split_branches(sk):
+    """Neighbour counts, junction pixels, and labelled branches (skeleton minus junctions) with their slices."""
+    nb = neighbour_count(sk)
+    junction = sk & (nb >= 3)
+    labels, _ = ndimage.label(sk & ~junction, structure=KERNEL)
+    return nb, junction, labels, ndimage.find_objects(labels)
+
+
+def padded(sl, shape):
+    return tuple(slice(max(s.start - 1, 0), min(s.stop + 1, n)) for s, n in zip(sl, shape))
+
+
+def prune_spurs(sk, radius, cell):
+    """Remove end branches shorter than their own width; they come from bumps in the outline, not from real arms."""
+    nb, junction, labels, objs = split_branches(sk)
+    for i, sl in enumerate(objs, 1):
+        if sl is None:
+            continue
+        sl = padded(sl, sk.shape)
+        b = labels[sl] == i
+        if not (b & (nb[sl] == 1)).any():
+            continue
+        if not (ndimage.binary_dilation(b, structure=KERNEL) & junction[sl]).any():
+            continue
+        if path_length(b, cell) < 2 * np.median(radius[sl][b]):
+            sk[sl][b] = False
+    return sk
+
+
+def skeleton_measures(geom, cell):
+    """Centreline length, endpoints, junctions, width variation and per-branch (length, width, sinuosity)."""
+    p = geom.buffer(-cell).buffer(cell)
+    if p.is_empty:
+        return None
+    x0, y0, x1, y1 = p.bounds
+    cell = max(cell, math.sqrt((x1 - x0) * (y1 - y0) / MAX_CELLS))
+    X, Y = np.meshgrid(np.arange(x0, x1 + cell, cell), np.arange(y0, y1 + cell, cell))
+    mask = np.pad(shapely.contains_xy(p, X, Y), 1)
+    if mask.sum() < 10:
+        return None
+    radius = ndimage.distance_transform_edt(mask) * cell
+    sk = prune_spurs(skeletonize(mask), radius, cell)
+    nb, junction, labels, objs = split_branches(sk)
+    branches = []
+    for i, sl in enumerate(objs, 1):
+        if sl is None:
+            continue
+        b = labels[sl] == i
+        length = max(path_length(b, cell), cell)
+        ends = np.argwhere(b & (neighbour_count(b) == 1))
+        chord = cell * math.hypot(*(ends[0] - ends[-1])) if len(ends) == 2 else 0
+        branches.append(
+            (
+                length,
+                2 * float(np.median(radius[sl][b])),
+                length / chord if chord >= 2 * cell else math.nan,
+            )
+        )
+    r = radius[sk]
+    if not len(r):
+        return None
+    return {
+        "length": path_length(sk, cell),
+        "endpoints": int((sk & (nb == 1)).sum()),
+        "junctions": ndimage.label(junction, structure=KERNEL)[1],
+        "width_cv": float(r.std() / r.mean()),
+        "branches": branches,
+    }
+
+
+def neck_ratios(m, max_w):
+    """Share of the max width at which erosion first splits a feature into two sizeable parts (1 = never splits)."""
+    largest = [max(polygon_parts(x), key=lambda q: q.area) if polygon_parts(x) else None for x in m]
+    largest = np.array(largest, dtype=object)
+    ratio = np.where(np.isfinite(max_w), 1.0, np.nan)
+    todo = np.isfinite(max_w)
+    for f in np.round(np.arange(0.1, 1.0, 0.1), 1):
+        idx = np.flatnonzero(todo)
+        for i, e in zip(idx, shapely.buffer(largest[idx], -f * max_w[idx] / 2)):
+            areas = shapely.area(shapely.get_parts(e))
+            if (areas >= 0.05 * areas.sum()).sum() >= 2:
+                ratio[i], todo[i] = f, False
+    return ratio
+
+
 # ----------------------------------------------------------------------------- attributes
 
 
@@ -355,7 +459,8 @@ def polygon_stats(raw):
 
     # for a long strip 2*area/perimeter is its width; a blob gives a much larger value
     out["mean_width_m"] = quantiles(2 * area / perimeter, ["p10", "p50", "p90"])
-    out["max_width_m"] = quantiles([max_width(x) for x in m], ["p10", "p50", "p90"])
+    max_w = np.array([max_width(x) for x in m])
+    out["max_width_m"] = quantiles(max_w, ["p10", "p50", "p90"])
     erosion = {}
     for d in EROSION:
         q = quantiles(shapely.area(shapely.buffer(m, -d)) / area, ["p25", "p50", "p75"])
@@ -373,6 +478,22 @@ def polygon_stats(raw):
             )
         )
     out["bays_per_feature"] = quantiles(bays, ["p10", "p50", "p90", "max"])
+
+    skel = [s for s in (skeleton_measures(x, CELL) for x in m) if s]
+    out["centerline_length_m"] = quantiles([s["length"] for s in skel], ["p10", "p50", "p90"])
+    ends = np.array([s["endpoints"] for s in skel])
+    junctions = np.array([s["junctions"] for s in skel])
+    out["endpoints_per_feature"] = quantiles(ends, ["p10", "p50", "p90", "max"])
+    out["junctions_per_feature"] = quantiles(junctions, ["p10", "p50", "p90", "max"])
+    if len(skel) >= MIN:
+        out["single_run_fraction"] = frac(((ends == 2) & (junctions == 0)).mean())
+    br = np.array([b for s in skel for b in s["branches"]]).reshape(-1, 3)
+    out["branch_length_m"] = quantiles(br[:, 0], ["p10", "p50", "p90"])
+    out["local_width_m"] = quantiles(br[:, 1], ["p10", "p50", "p90"])
+    out["branch_aspect"] = quantiles(br[:, 0] / br[:, 1], ["p10", "p50", "p90"])
+    out["centerline_sinuosity"] = quantiles(br[:, 2], ["p10", "p50", "p90"])
+    out["width_cv"] = quantiles([s["width_cv"] for s in skel], ["p10", "p50", "p90"])
+    out["neck_ratio"] = quantiles(neck_ratios(m, max_w), ["p10", "p50", "p90"])
 
     parts, part_of = shapely.get_parts(m, return_index=True)
     holes = np.bincount(

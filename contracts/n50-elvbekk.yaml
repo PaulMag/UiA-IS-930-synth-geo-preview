@@ -1,0 +1,34 @@
+version: 1.0.0
+kind: DataContract
+apiVersion: v3.1.0
+id: n50-elvbekk
+status: active
+servers:
+- server: databricks
+  type: databricks
+  catalog: land_kartdata
+  schema: 2_silver_n50
+dataProduct: N50 Kartdata arealdekke
+description:
+  purpose: Arealdekke for N50 Kartdata. Inneholder alle vannrelaterte objekter, samt
+    naturlige og menneskeskapte arealtyper som myr, skog, bebyggelse, industriområde
+    osv. I tillegg finnes punktobjekter som tregrupper, foss, skjær og lufthavn. Tilpasset
+    kartvisninger i målestokksområder rundt 1:50 000.
+schema:
+- name: N50 elv og bekk linjer
+  physicalType: table
+  physicalName: arealdekke_elvbekk
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: senterlinje
+    description: Mindre vannvei for rennende vann representert ved senterlinje; større elver er flater (Elv). Linjene følger dalbunnen nedover og danner et forgreinet nettverk, med brudd der vannet går gjennom innsjøer og elveflater.
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb

@@ -1,7 +1,7 @@
-# Aggregate statistics for n50-arealdekke, computed from land_kartdata.`2_silver_n50`.arealdekke_alpinbakke on Databricks.
+# Aggregate statistics for n50-alpinbakke, computed from land_kartdata.`2_silver_n50`.arealdekke_alpinbakke on Databricks.
 # Measurements in EPSG:25833; every value describes at least 10 features.
 stats_version: 1
-contract: n50-arealdekke
+contract: n50-alpinbakke
 computed_at: '2026-12-17'
 min_group_size: 10
 tables:

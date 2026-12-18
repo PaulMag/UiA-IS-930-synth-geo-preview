@@ -1,0 +1,932 @@
+version: 1.0.0
+kind: DataContract
+apiVersion: v3.1.0
+id: 2793f69e-a625-478f-af8d-38a05d149d67
+status: active
+servers:
+- server: databricks
+  type: databricks
+  catalog: land_kartdata
+  schema: 2_silver_n50
+dataProduct: N50 Kartdata arealdekke
+description:
+  purpose: Arealdekke for N50 Kartdata. Inneholder alle vannrelaterte objekter, samt
+    naturlige og menneskeskapte arealtyper som myr, skog, bebyggelse, industriområde
+    osv. I tillegg finnes punktobjekter som tregrupper, foss, skjær og lufthavn. Tilpasset
+    kartvisninger i målestokksområder rundt 1:50 000.
+schema:
+- name: N50 alpinbakke
+  physicalType: table
+  physicalName: arealdekke_alpinbakke
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 åpent område
+  physicalType: table
+  physicalName: arealdekke_apentomrade
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 arealbrukgrense
+  physicalType: table
+  physicalName: arealdekke_arealbrukgrense
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 bymessig bebyggelse
+  physicalType: table
+  physicalName: arealdekke_bymessigbebyggelse
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 dyrket mark
+  physicalType: table
+  physicalName: arealdekke_dyrketmark
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 elveflate
+  physicalType: table
+  physicalName: arealdekke_elv
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 elv og bekk linjer
+  physicalType: table
+  physicalName: arealdekke_elvbekk
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: senterlinje
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: vannbredde
+    logicalType: string
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 elvekant
+  physicalType: table
+  physicalName: arealdekke_elvekant
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 fiktiv elvelinje
+  physicalType: table
+  physicalName: arealdekke_elvelinjefiktiv
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: senterlinje
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 midtlinje elv
+  physicalType: table
+  physicalName: arealdekke_elvmidtlinje
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: senterlinje
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 tørrfall i ferksvann
+  physicalType: table
+  physicalName: arealdekke_ferskvanntorrfall
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 tørrfallkant i ferskvann
+  physicalType: table
+  physicalName: arealdekke_ferskvanntorrfallkant
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 flomløpkant
+  physicalType: table
+  physicalName: arealdekke_flomlopkant
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 foss
+  physicalType: table
+  physicalName: arealdekke_foss
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: posisjon
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Point
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: retningsverdi
+    logicalType: integer
+  - name: retningsenhet
+    logicalType: string
+  - name: retningsreferanse
+    logicalType: string
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 golfbane
+  physicalType: table
+  physicalName: arealdekke_golfbane
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 gravplass
+  physicalType: table
+  physicalName: arealdekke_gravplass
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 hav- og elvesperre
+  physicalType: table
+  physicalName: arealdekke_havelvsperre
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 havflate
+  physicalType: table
+  physicalName: arealdekke_havflate
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 havinnsjøsperre
+  physicalType: table
+  physicalName: arealdekke_havinnsjosperre
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 industriområde
+  physicalType: table
+  physicalName: arealdekke_industriomrade
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 innsjø
+  physicalType: table
+  physicalName: arealdekke_innsjo
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: vatnlopenummer
+    logicalType: integer
+  - name: hoyde
+    logicalType: integer
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 innsjøelvsperre
+  physicalType: table
+  physicalName: arealdekke_innsjoelvsperre
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 innsjøinnsjøsperre
+  physicalType: table
+  physicalName: arealdekke_innsjoinnsjosperre
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 innsjøkant
+  physicalType: table
+  physicalName: arealdekke_innsjokant
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 regulert innsjøkant
+  physicalType: table
+  physicalName: arealdekke_innsjokantregulert
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 midtlinje innsjø
+  physicalType: table
+  physicalName: arealdekke_innsjomidtlinje
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+  - name: senterlinje
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+- name: N50 regulert innsjø
+  physicalType: table
+  physicalName: arealdekke_innsjoregulert
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: vatnlopenummer
+    logicalType: integer
+  - name: lavesteregulertevannstand
+    logicalType: integer
+  - name: hoyde
+    logicalType: integer
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 kanal og grøft
+  physicalType: table
+  physicalName: arealdekke_kanalgroft
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+  - name: senterlinje
+    physicalType: binary
+    logicalType: string
+  - name: vannbredde
+    logicalType: string
+- name: N50 kystkontur
+  physicalType: table
+  physicalName: arealdekke_kystkontur
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: grense
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: LineString
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 lufthavn flate
+  physicalType: table
+  physicalName: arealdekke_lufthavn_omrade
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 lufthavn punkt
+  physicalType: table
+  physicalName: arealdekke_lufthavn_posisjon
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: posisjon
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Point
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: lufthavneier
+    logicalType: string
+  - name: navn
+    logicalType: string
+  - name: retningsverdi
+    logicalType: integer
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: lufthavntype
+    logicalType: string
+  - name: trafikktype
+    logicalType: string
+  - name: iatakode
+    logicalType: string
+  - name: icaokode
+    logicalType: string
+  - name: retningsenhet
+    logicalType: string
+  - name: retningsreferanse
+    logicalType: string
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 myr
+  physicalType: table
+  physicalName: arealdekke_myr
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 park
+  physicalType: table
+  physicalName: arealdekke_park
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 rullebane
+  physicalType: table
+  physicalName: arealdekke_rullebane
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 skjær
+  physicalType: table
+  physicalName: arealdekke_skjer
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: posisjon
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Point
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+- name: N50 skog
+  physicalType: table
+  physicalName: arealdekke_skog
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 isbre
+  physicalType: table
+  physicalName: arealdekke_snoisbre
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 sport- og idrettsplass
+  physicalType: table
+  physicalName: arealdekke_sportidrettplass
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 steinbrudd
+  physicalType: table
+  physicalName: arealdekke_steinbrudd
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 steintipp
+  physicalType: table
+  physicalName: arealdekke_steintipp
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 tettbebyggelse
+  physicalType: table
+  physicalName: arealdekke_tettbebyggelse
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: omrade
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Polygon
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: oppdateringsdato
+    logicalType: date
+- name: N50 tregruppe
+  physicalType: table
+  physicalName: arealdekke_tregruppe
+  properties:
+  - name: objid
+    logicalType: integer
+  - name: objtype
+    logicalType: string
+  - name: posisjon
+    physicalType: binary
+    logicalType: geometry
+    logicalTypeOptions:
+      subType: Point
+      crs: EPSG:4258
+      dimensions: 2
+      encoding: wkb
+  - name: datafangstdato
+    logicalType: date
+  - name: oppdateringsdato
+    logicalType: date
+  - name: malemetode
+    logicalType: string
+  - name: noyaktighet
+    logicalType: string
+team:
+  name: AAD - TF - TEAM - Kartdata
+  members:
+  - username: per.olav.kaasa@kartverket.no
+    role: data_owner
+  - username: stale.haug@kartverket.no
+    role: data_steward
+  customProperties:
+  - property: division
+    value: land
+slaProperties:
+- property: generalAvailability
+  value: '2026-08-03T00:00:00+02:00'
+- property: retention
+  value: 1
+  unit: years
+- property: frequency
+  value: 7
+  unit: days
+customProperties:
+- property: validationVersion
+  value: 1.1.0
+- property: accessRights
+  value: public
